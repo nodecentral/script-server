@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
 Version: 2.1.0
-Last updated: 2026-11-11
+Last updated: 2026-12-10
 
 ## Platform Overview
 
@@ -1356,6 +1356,19 @@ API_KEY=$(python3 /app/scripts/shared/secrets_store.py get finnhub API_KEY "used
   || { echo "finnhub.API_KEY is not set - pick 'finnhub | API_KEY' from Secrets Manager's Entry dropdown and set its value." >&2; exit 1; }
 ```
 
+**Two additions from ss_email_management (2026-12-10), rules in
+SCRIPTING.md › Secrets:**
+- A setting-up runner may take a secret the user already holds as an
+  optional field, verify it against the service, then `set_secret()` it
+  under the product/key its `get_secret()` uses; blank uses the stored
+  value. `secure: true` for values that grant access alone, not for an
+  OAuth public client ID. This shortcuts round 4's one path only where
+  the user is configuring the service anyway; scripts that merely need a
+  secret still go through the placeholder.
+- Self-rotating, machine-issued tokens (OAuth refresh tokens) are script
+  state under `/app/data/<subject>/`, `chmod 600`, replaced atomically;
+  they don't go in the store, which holds what a person types.
+
 **Service URLs stored here use `http://<NAS IP>:<published port>`, never
 a container name.** Script-Server runs with host networking, where Docker
 container names don't resolve (found when Paperless's
@@ -1494,6 +1507,7 @@ Two kinds of storage, two places:
 |---|---|---|
 | Data Script-Server owns: databases, caches, reports, state | `/app/data/<subject>` (e.g. `/app/data/photos`) | the existing data mount; nothing to add |
 | Libraries other apps own: photos, films, music, audiobooks | `/app/media/<library>` (e.g. `/app/media/pictures`) | one bind per NAS share, added to the compose file |
+| Another app's drop folder (only when its API can't do the job) | `/app/media/<name>` (e.g. `/app/media/paperless_consume`) | a writable bind, as for a library |
 
 - **Media binds are writable, not `:ro`.** Every current media repo writes
   to its library (photo EXIF geotags, movie conversion, music tag saves
@@ -1505,6 +1519,10 @@ Two kinds of storage, two places:
   `/app/<x>` itself. ss_health_management hit this on its first live run.
   `/app/backups` is an existing exception, documented by the repo that
   uses it; don't add new ones without raising it here first.
+- **Paperless hand-off: API first** (2026-12-10, ss_email_management).
+  `post_document` needs no mount, reuses `paperless.URL`/`TOKEN` and
+  returns a task id; the consume folder (`/app/media/paperless_consume`)
+  is the fallback. SCRIPTING.md › Storage.
 - **Library paths are defaults, not hard-coded.** Put `/app/media/<library>`
   in the runner parameter's default and as the script's fallback, so a
   different mount only needs a new value.

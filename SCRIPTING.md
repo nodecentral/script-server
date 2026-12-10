@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.31.0
-Last updated: 2026-11-26
+Version: 2.32.0
+Last updated: 2026-12-10
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -279,6 +279,7 @@ category can't disagree about its icon.
 | `Energy` | `flash_on` | `ss_energy_management` |
 | `Docker` | `layers` | `ss_docker_registry` |
 | `AI` | `memory` | `ss_ollama_llm_experience` |
+| `Email` | `email` | `ss_email_management` |
 | `Script Server` | `dns` | script-server's own scripts: group `Tools` (real utilities) and `Demo` (examples) |
 
 **There is no "Admin" group any more.** Genuinely administrative tools use
@@ -998,6 +999,43 @@ in order of preference for most cases:
    preload if you want the warning styled - plain `html` strips the
    inline styles (link still works, just unstyled).
 
+   **When the user has the value to hand, the form may take it
+   (2026-12-10, from ss_email_management).** Run → placeholder → Secrets
+   Manager → run again is a needless loop when the user is setting
+   something up and already holds the value (Connect Mailbox and its
+   Microsoft app's client ID). Such a runner may offer the secret as an
+   **optional** field and save it itself:
+   - Verify first, then store: call the service with the typed value and
+     only on success call `secrets_store.set_secret(product, key, value)`
+     under the same product/key the script's `get_secret()` uses, so a
+     typo is never stored. Say in the output that it was saved (never
+     echo the value).
+   - A blank field means "use the stored value" (read it with
+     `os.environ.get('PARAM_X', '')`, see Parameter Passing). Secrets
+     Manager stays the place to view, change or delete it, and steps 1-3
+     above still apply: the preload banner and the clear failure can add
+     "or type it into the X field".
+   - `secure: true` if the value grants access on its own (API key,
+     token, password): that keeps it out of the run history. Leave it off
+     for identifiers that aren't secret by design (an OAuth public
+     client ID, a URL, a user name), which are easier to type and check
+     unmasked. A `secure` field can't be used in another field's
+     `values.script` (see Parameter substitution).
+   - Only for setting-up runners. A script that just needs a secret uses
+     the placeholder path; don't add a key field to every runner.
+
+   **Machine-issued, self-rotating tokens are script state, not
+   secrets a person enters (2026-12-10, from ss_email_management).** An
+   OAuth refresh token that the provider replaces on every renewal
+   (Microsoft does) doesn't belong in the Secrets Store, which holds what
+   a person types. Keep it under `/app/data/<subject>/` (e.g.
+   `/app/data/email/signin/<mailbox>.json`), `chmod 600` best-effort,
+   never printed or logged. Write it to a temporary file in the same
+   folder and `os.replace()` it into place: the old token is already
+   invalid once the new one is issued, so a half-written file means
+   signing in again. Keep the person-entered parts (client ID, tenant) in
+   the Secrets Store as usual (`outlook | CLIENT_ID`).
+
    **Security posture:** plaintext on disk (`chmod 600` best-effort),
    same risk tier as a Docker environment block — not an encrypted
    vault. Fine for a home-lab, trusted-network key.
@@ -1060,6 +1098,7 @@ Two kinds of storage, two places:
 |---|---|---|
 | Data Script-Server owns: databases, caches, reports, state | `/app/data/<subject>` (e.g. `/app/data/photos`) | the existing data mount; nothing to add |
 | Libraries other apps own: photos, films, music, audiobooks | `/app/media/<library>` (e.g. `/app/media/pictures`) | one bind per NAS share, added to the compose file |
+| Another app's drop folder (only when its API can't do the job) | `/app/media/<name>` (e.g. `/app/media/paperless_consume`) | a writable bind, as for a library |
 
 - **Media binds are writable, not `:ro`.** Every current media repo writes
   to its library (photo EXIF geotags, movie conversion, music tag saves
@@ -1071,6 +1110,13 @@ Two kinds of storage, two places:
   `/app/<x>` itself. ss_health_management hit this on its first live run.
   `/app/backups` is an existing exception, documented by the repo that
   uses it; don't add new ones without raising it here first.
+- **Handing a file to Paperless: prefer its API to the consume folder**
+  (2026-12-10, from ss_email_management). `POST /api/documents/post_document/`
+  needs no mount, uses the `paperless | URL` and `paperless | TOKEN`
+  entries that already exist, and returns a task id, so the script can
+  report whether Paperless took the file. The consume folder is the
+  fallback: default `/app/media/paperless_consume`, a bind writable by
+  `PUID`, and the script only knows the file was dropped, not consumed.
 - **Library paths are defaults, not hard-coded.** Put `/app/media/<library>`
   in the runner parameter's default and as the script's fallback, so a
   different mount only needs a new value.

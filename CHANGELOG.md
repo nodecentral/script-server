@@ -4,6 +4,15 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.2.2 — 2026-12-10
+
+- **New category: Email**, with an envelope icon, for the email scripts. If Email already shows
+  the plain tag icon, use "Give generic-icon categories the image's icon" in Settings ›
+  Categories after updating.
+- Updated scripting guide (SCRIPTING.md 2.32.0): a set-up script may take a key you already have
+  straight from its form; sign-in tokens that renew themselves are kept by the script, not in
+  the Secrets Store; hand files to Paperless through its API rather than a shared folder.
+
 ## 3.2.1 — 2026-11-25
 
 - **The image builds on the NAS again.** 3.2.0 stopped near the end of the build on the QNAP
