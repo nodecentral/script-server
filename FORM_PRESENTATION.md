@@ -1,0 +1,169 @@
+# Form Presentation: design proposal (next version)
+
+Status: **proposal, nothing built yet** (2026-12-14). Mockups are on the
+"Script Server form redesign" design canvas: Today, Proposed
+(interactive) and Proposed runner fields.
+
+## The problems
+
+Checked against the 3.2.1 source, using Secrets Manager as the worst case:
+
+1. **The description takes the screen.** `script-view.vue` renders all of
+   `description` as Markdown above everything else. Then comes the preload
+   banner, which is always fully expanded. On an iPad, Execute is below the
+   fold before you've filled in anything.
+2. **Every field always shows.** There's no conditional visibility, so a
+   field another choice makes irrelevant still looks like a required next
+   step. This was the root of rounds 1–5 of Secrets Manager's "Real
+   confusion" in CLAUDE.md, and the reason for SCRIPTING.md's
+   `N/A (not used for this action)` sentinel workaround.
+3. **Labels are variable names, and help is hover-only.** The label is the
+   parameter's `name` (so `new_product`, `DEBUG`). Its `description` is
+   only a `title=` tooltip (`textfield.vue` line 2), which an iPad never
+   shows. That's the only device this install is used from.
+4. **There's nowhere for real instructions.** Anything longer than a
+   sentence goes into `description`, which makes problem 1 worse.
+
+## The proposal
+
+Every new field is optional, and the existing ones keep their behaviour.
+Script Server ignores fields it doesn't know (see `_version`), so a runner
+that uses these still works on an older install. There every field shows,
+as today. That's why the existing rule stays: **a script ignores fields
+its chosen action doesn't use.**
+
+### Runner level
+
+| Field | Effect |
+|---|---|
+| `summary` | The one line under the title. If it's missing, the first sentence of `description` is used. The full `description` sits behind **More**. |
+| `help` | Path to a Markdown guide, relative to `scripts/`: `help/<name>.md`, with pictures in `help/<name>/`. Shown as a **Guide** button in the header that slides a panel over the form. `##` headings become tabs. |
+| `preload_script.collapsed` | The banner shows one status line (its first line, or a `<summary>`) until tapped. |
+| `sections` | `[{id, title, collapsed}]`. Gives titled groups of fields. A collapsed **Advanced** section is where DEBUG goes. |
+
+### Parameter level
+
+| Field | Effect |
+|---|---|
+| `label` | The caption shown. Defaults to `name`, so `PARAM_<NAME>` and `${name}` substitution are unchanged. |
+| `hint` | A short line under the field, always visible. |
+| `description` | Moves from a hover tooltip to an **(i)** popover that opens on tap. |
+| `placeholder` | Grey example text inside an empty box. |
+| `help_anchor` | The guide section the (i) popover's "Open in guide" goes to. |
+| `section` | The `sections` id the field belongs to. |
+| `visible_if` | A declarative rule (below). If it's false, the field is hidden. |
+| `ui.style: "buttons"` | A short `list` drawn as a segmented button row instead of a dropdown. |
+
+Required fields get a `*`.
+
+### `visible_if`: a rule, not code
+
+```json
+"visible_if": {"action": "set"}                    // equals
+"visible_if": {"action": ["set", "rotate"]}        // any of
+"visible_if": {"entry": {"not": "+ CREATE NEW ENTRY"}}
+"visible_if": {"note": {"empty": false}}
+"visible_if": {"action": "set", "mode": "manual"}  // all keys must match
+"visible_if": {"any": [{"a": "x"}, {"b": "y"}]}    // either
+```
+
+- Keys are parameter `name`s, compared with the value as a string. A
+  multiselect matches if any picked value matches.
+- A field may only depend on fields that come before it. That rules out
+  cycles, and the rules can be evaluated top to bottom in one pass.
+- There's no JavaScript expression language, so that **the server can
+  evaluate exactly the same rule** (one small evaluator in Python and one
+  in JS, with shared test cases in a JSON fixture).
+
+### What "hidden" means for a run
+
+This is the part that needs to be right on the server, not just in the UI:
+
+- **The value isn't sent:** no `PARAM_X` and no `--x`, as for a field
+  that was never touched. A script sees "absent", not "blank". SCRIPTING.md
+  already explains the difference.
+- **It isn't validated**, so a hidden `required` field never blocks Execute.
+  A stale pick in a hidden dropdown doesn't cause a "should be in [...]"
+  error either.
+- **Its values and default scripts don't run** on Execute. This also helps
+  the slow-dropdown problem (2.8.0).
+- **The server evaluates the rules again** on Execute, on Add Schedule and
+  when a schedule fires (`ConfigModel.set_all_param_values`). A crafted
+  request can't send a hidden field, and schedules behave the same as the
+  form.
+- Parameter History and "use these parameters" restore values first and
+  then evaluate visibility, so hidden fields stay hidden.
+
+### The guide (help file)
+
+- `scripts/help/<name>.md`, same base name as the script and runner. The
+  Matched Pair becomes a matched set: a guide is optional, but if there is
+  one, it ships and is versioned with the pair.
+- It's served by a new `GET /scripts/<name>/help` (Markdown) and
+  `.../help/<file>` (pictures). Both are restricted to `scripts/help/<name>/`,
+  with the same access check as the script (`_can_access_script`).
+  It's rendered with the `marked` + `DOMPurify` already used for the
+  changelog.
+- Import from Gitea copies `scripts/help/` like `scripts/preload/`.
+  Name collisions follow the existing flat-namespace rules.
+- The panel slides over the form from the right, and over the full screen
+  on a phone. It never moves the form, and Esc or a tap outside closes it.
+
+## How it would be built
+
+**Backend (Python)**
+- `src/model/parameter_config.py`: read `label`, `hint`, `placeholder`,
+  `help_anchor`, `section`, `visible_if` (validated at load: unknown keys and
+  forward or self references raise `ParameterLoadException` naming the
+  parameter) and `ui.style`. Pass them through `parameter_to_external()`.
+- `src/model/visibility.py` (new): `is_visible(rule, values)`.
+- `src/model/script_config.py`: `summary`, `help`, `sections`,
+  `preload_script.collapsed`. In `set_all_param_values`, drop the values of
+  hidden parameters before validation and before dependent values scripts
+  run. `build_command_args` and `_build_env_variables` already skip `None`.
+- `src/web/server.py`: the help endpoints.
+- Tests: an evaluator test (shared JSON fixture), a load-error test, a test
+  that a hidden required field doesn't block, and a test that a hidden field
+  is absent from env and args.
+
+**Frontend (Vue)**
+- `web-src/src/main-app/utils/visibility.js` (new, same fixture).
+- `scriptSetup.js`: a `visibleParameters` getter. `parametersToFormData`
+  sends only visible parameters.
+- `script-parameters-view.vue`: render by section, skip hidden fields,
+  and reflow the grid.
+- A `FieldLabel.vue` (new) wrapping every input type: label, `*`, (i)
+  popover and hint. `textfield.vue`, `combobox.vue` and the others take a
+  `placeholder` and drop the `title=` tooltip.
+- `ButtonGroup.vue` (new) for `ui.style: "buttons"`.
+- `script-view.vue`: the summary and More, a collapsible banner, and a
+  sticky Execute bar (with "N fields hidden").
+- `HelpPanel.vue` (new) and a Guide button in `ScriptHeader.vue`.
+- `ScriptConfigForm.vue` (admin editor): Label, Hint and Section inputs.
+  `visible_if` is edited as JSON at first.
+
+**Docs:** SCRIPTING.md gets a "Presenting the form" section, and the
+`N/A (not used for this action)` sentinel pattern is replaced with
+`visible_if`. CLAUDE.md gets a Core Changes entry.
+
+**Rollout:** Secrets Manager first (it's the case that motivated all
+this), then Import from Gitea, then the sibling repos as they release.
+
+## Version
+
+**3.3.0** (minor) is recommended. Everything is additive and opt-in, and
+v3 can be updated in place. A 4.0.0 run side by side, like v2 and v3,
+only makes sense if the label and description change (the tooltip moving
+to (i)) is judged a visible break. It isn't for a script.
+
+## Open questions
+
+1. Should the old `description` tooltip stay as a fallback on desktop
+   hover, or only be the (i) popover?
+2. Is a guide just Markdown and pictures, or can it also be a script
+   (`help: {"script": ..., "output_format": "html_iframe"}`) for live
+   content? The proposal is Markdown only for now: a guide shouldn't need
+   to run anything.
+3. Should a hidden field still keep what was typed into it, so that
+   switching back restores it? The proposal is yes in the browser, but
+   never sent.

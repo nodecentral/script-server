@@ -683,6 +683,14 @@ change is in this repo:
 
 ## Planned
 
+0. **Form presentation (next version, 3.3.0)**: *Core (frontend + backend)*. Summary line with
+   More, a collapsible banner, real labels and hints, an (i) popover instead of the hover-only
+   tooltip, sections with a folded Advanced, `visible_if` (hidden fields are not sent, not
+   validated, and their dropdown scripts don't run, enforced server-side too), button-style short
+   lists, a sticky Execute bar, and a Markdown guide (`scripts/help/<name>.md`) that slides over
+   the form. Design and build plan in `FORM_PRESENTATION.md`; mockups on the "Script Server form
+   redesign" canvas. Not started.
+
 1. **Bake runtime-installed packages into the image permanently** — *Admin script + Dockerfile*.
    The install-at-runtime half is done (see Done above); this closes the loop so a package chosen
    via Install Package can also be added to `tools/Dockerfile` and rebuilt in, rather than staying
