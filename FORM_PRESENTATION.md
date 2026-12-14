@@ -1,6 +1,6 @@
 # Form Presentation: design proposal (next version)
 
-Status: **proposal, nothing built yet** (2026-12-14). Mockups are on the
+Status: **proposal, nothing built yet** (2026-12-14; decisions 2026-12-14). Mockups are on the
 "Script Server form redesign" design canvas: Today, Proposed
 (interactive) and Proposed runner fields.
 
@@ -47,7 +47,7 @@ its chosen action doesn't use.**
 |---|---|
 | `label` | The caption shown. Defaults to `name`, so `PARAM_<NAME>` and `${name}` substitution are unchanged. |
 | `hint` | A short line under the field, always visible. |
-| `description` | Moves from a hover tooltip to an **(i)** popover that opens on tap. |
+| `description` | Opens in an **(i)** popover on tap, the main way on iPad/tablet, which is the focus. The hover tooltip stays too, for desktop and other platforms. |
 | `placeholder` | Grey example text inside an empty box. |
 | `help_anchor` | The guide section the (i) popover's "Open in guide" goes to. |
 | `section` | The `sections` id the field belongs to. |
@@ -74,6 +74,29 @@ Required fields get a `*`.
 - There's no JavaScript expression language, so that **the server can
   evaluate exactly the same rule** (one small evaluator in Python and one
   in JS, with shared test cases in a JSON fixture).
+
+### The form grows as you choose (progressive disclosure)
+
+The user's decision: a form starts with only the fields known to be needed
+first, and grows from there as choices need more. One set of choices may
+need many fields, another only a few. In practice:
+
+- **Visibility cascades.** A field whose controlling field is itself hidden
+  is hidden too, because a hidden field counts as empty. So a chain
+  (Action → Mode → Target folder) opens one level at a time.
+- **A controlling field starts empty** (no `default`, or a "Choose…"
+  first option), so its dependents start hidden. With a default, they
+  show from the start. That's the runner author's choice for each field.
+- **Fields appear in place, below what caused them**, and nothing above
+  them moves. The new field is scrolled into view and briefly
+  highlighted, so on an iPad it's clear what just appeared.
+- **The sticky bar says what's next** ("Next: choose an Action",
+  "Fill in Value, then Execute"). Execute stays disabled until every
+  visible required field is filled.
+- **Values are kept in the browser while hidden.** Switching back fills
+  them in again, but a hidden value is never sent.
+- Because the cascade depends on the order of the fields, `visible_if` may
+  only refer to fields above. Load fails with a clear error otherwise.
 
 ### What "hidden" means for a run
 
@@ -156,14 +179,11 @@ v3 can be updated in place. A 4.0.0 run side by side, like v2 and v3,
 only makes sense if the label and description change (the tooltip moving
 to (i)) is judged a visible break. It isn't for a script.
 
-## Open questions
+## Decisions (2026-12-14, the user's)
 
-1. Should the old `description` tooltip stay as a fallback on desktop
-   hover, or only be the (i) popover?
-2. Is a guide just Markdown and pictures, or can it also be a script
-   (`help: {"script": ..., "output_format": "html_iframe"}`) for live
-   content? The proposal is Markdown only for now: a guide shouldn't need
-   to run anything.
-3. Should a hidden field still keep what was typed into it, so that
-   switching back restores it? The proposal is yes in the browser, but
-   never sent.
+1. **Tooltip kept.** `description` shows on hover (desktop and other
+   platforms) *and* in the (i) popover. iPad/tablet is the main target.
+2. **Guides are Markdown only**, with pictures. A guide doesn't run
+   anything.
+3. **The form grows as you choose.** It starts with the fields needed
+   first; see "The form grows as you choose" above.
