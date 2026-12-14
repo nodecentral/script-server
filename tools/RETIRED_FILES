@@ -1,0 +1,9 @@
+# Files earlier images shipped and this one no longer does. On every start (PLATFORM_REFRESH=true),
+# the entrypoint deletes each one ONLY while its content is exactly a version an image shipped:
+# the sha256 on its line. A copy someone edited is left alone and logged, for them to remove.
+#
+# Format: <path in the defaults layout (conf/, runners/, scripts/, data/)> <sha256> [<sha256> ...]
+
+# Categories settings runner (3.1.0-3.2.x), replaced by Settings > Customisation in 3.3.0
+runners/manage_categories.json b8c0930f55f20aa2fbe4401194bfef1dc097d0a1099650970616bb4179b57a44
+scripts/manage_categories.py f55f131c52740a47dc02b6ae491289b224c0e1ba3e0950083ac465ce8b1d18a2

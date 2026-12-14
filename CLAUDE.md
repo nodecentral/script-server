@@ -184,19 +184,21 @@ removes an existing entry. Before 3.1.0 a category the image knew
 because the NAS file is user content and never refreshed. Names match case-insensitively and the file's spelling wins.
 Appends keep the one-entry-per-line layout, so the diff is one line.
 
-**Settings › Categories** (`scripts/manage_categories.py`, 3.1.0, a
-platform file; runner user content) is how the admin edits the file:
-list, change icon, add, move, remove (refused while a runner uses it,
-since the service would append it straight back), and "give
-generic-icon categories the image's icon". There is no rename: runners
-name their category, so a renamed entry would just be re-appended under
-the old name; change the runners instead. An icon matching the
-sidebar's ligature rule (`^[a-z0-9_]+$`, `isLigatureIcon`) must be in
-the font's `codepoints`, which the Dockerfile copies from the web build
-stage to `/app/defaults/material-icons-codepoints`; a text icon must be
-one or two characters (one glyph fits the 24px box). Writes keep the
-one-line-per-entry layout and a `.bak`. The table draws icons with the
-app's own font (`/fonts/MaterialIcons-Regular.*.woff2`, found by glob).
+**Settings › Customisation › Categories** (3.3.0, a native admin tab;
+`CategoryService.admin_view`/`save_admin`, `CategoriesSection.vue`) is how
+the admin edits the file: change icon (a picker showing every icon in the
+font, with search, or one or two typed characters), add, reorder, remove
+(refused while a runner uses it, since the service would append it
+straight back), and a one-tap suggestion of the image's icon for a
+category on the generic one. A category used by a runner can't be renamed
+there: runners name their category, so a renamed entry would just be
+re-appended under the old name; change the runners instead. An icon
+matching the sidebar's ligature rule (`^[a-z0-9_]+$`, `isLigatureIcon`)
+must be in the font's `codepoints`, which the Dockerfile copies from the
+web build stage to `/app/defaults/material-icons-codepoints`. Writes keep
+the one-line-per-entry layout and a `.bak`. It replaced the 3.1.0
+Categories settings runner (`manage_categories.py`), retired through
+`tools/RETIRED_FILES` (see Core Changes, 3.3.0).
 **Runners and imported scripts never set icons**, the user's question
 on 2026-11-24 included: the central file exists so repos can't disagree.
 
@@ -217,8 +219,9 @@ UI. `GET /scripts` excludes these by default. `?mode=settings` (admin only)
 returns only these, and `?mode=edit` is unchanged. Unknown placement values
 are logged and treated as "user view", so a typo hides nothing.
 
-**This repo's own runners (v2.1.0):** Import from Gitea, Install Package,
-Secrets Manager and Categories (3.1.0) → `placement: settings`. Everything else → category
+**This repo's own runners (v2.1.0):** Import from Gitea, Install Package
+and Secrets Manager → `placement: settings` (Categories, 3.1.0 to 3.2.x, was
+one too, until 3.3.0's Customisation tab replaced it). Everything else → category
 **Script Server** (icon `dns`), in two groups:
 - **Tools:** Secrets Viewer, Secret Ingredients Check, MOTD, Disk Usage,
   Backup, Send Notification, View Capabilities, Test a Secret and Lua
@@ -2153,8 +2156,9 @@ rule.
   image seeds it to `/app/conf/theme/theme.css` (fill-if-missing). This uses
   upstream's own hook: every page loads `theme/theme.css` after the built-in
   CSS, and `ThemeStaticFileHandler` returns an empty body when the file is
-  missing. No upstream CSS was edited. **To recolour, edit
-  `/share/conf/theme/theme.css` and reload the browser.** No rebuild or
+  missing. No upstream CSS was edited. **To recolour, use Settings ›
+  Customisation (3.3.0+), or edit `/share/conf/theme/theme.css` and reload
+  the browser.** No rebuild or
   restart is needed. An empty file gives upstream's teal back, and
   `samples/themes/orange|dark` are alternatives. Every colour in the Vue app
   goes through the CSS variables in `web-src/src/assets/css/shared.css`; none
@@ -2662,6 +2666,88 @@ changing.
 
 **Still needs** the user's check on the NAS (iPad), and their existing
 runners on this image.
+
+### 2026-12-14 — v3.3.0: Schedules and Customisation settings tabs
+
+The user asked to see every category icon and pick one by tapping it, to
+make that a Customisation tab with other look-and-feel settings (colours,
+an icon for bookmarks and the home screen), and for a tab listing what's
+scheduled, in order, with everything editable. Both are native Vue admin
+pages after Logs | Scripts, not settings runners: they need live previews,
+a canvas and a picker no runner form can give.
+
+**Schedules (`src/scheduling/`, `server.py`):**
+- `ScheduleService` keeps a registry of jobs (id → job, file, queued
+  event). `list_jobs()` sorts by `next_run_time()` (soonest first, then
+  finished, then paused). `update_job()` validates values with
+  `load_config_model`/`validate_script_config` and the timing as
+  `create_job` does, keeps `executions_count`, cancels the queued event
+  (`Scheduler.cancel`; `schedule()` now returns the event) and saves to the
+  same file. `_execute_job` skips a job that was replaced or paused, so an
+  already queued old event is harmless. `delete_job`, `run_now` (runs as
+  the schedule's user, doesn't count as a scheduled run).
+- `SchedulingJob.enabled` is written to the file only when false. **An
+  older server ignores it and runs a paused job.**
+- Endpoints (admin only): `GET /admin/schedules`, `GET|PUT|DELETE
+  /admin/schedules/<id>`, `POST /admin/schedules/<id>/form` (choices for
+  changed values, so dependent dropdowns follow), `POST .../run`. Stored
+  values are UI values (labels), as the form sends them.
+- `admin/components/schedules/`: `SchedulesPage.vue`, `ScheduleEditor.vue`
+  (timing, then plain controls per parameter type; `computeHidden` hides
+  fields as on the script's form, `filterVisibleValues` on save; missing
+  values start at their default), `scheduleText.js`.
+
+**Customisation:**
+- `src/features/customisation.py` (new): `AppearanceService` keeps
+  `conf/theme/appearance.json` and generates `theme.css` from it
+  (`generate_theme_css`: presets or any colour, light/dark, gradient or
+  plain banner; light mode keeps the terminal colour block). The file starts
+  with a marker comment, so a hand-edited file is detected and warned
+  about; a save keeps `theme.css.bak`. The preview (`POST
+  /admin/customisation/theme`) returns the CSS without saving, and the page
+  injects it as a `<style>`, so the preview and the saved file are one
+  generator.
+- App icon: the browser draws the PNGs (`appIcon.js`, canvas, the app's
+  own icon font) at 32/180/192/512 px and uploads them as data URLs
+  (`PUT /admin/customisation/app-icon`); the server checks the PNG
+  signature, size and dimensions and writes `conf/theme/app-icon-*.png`.
+  So the server needs no image library. `ThemeStaticFileHandler` serves
+  `web/img/app-icon-*.png` (built from `web-src/public/img`) while none is
+  saved. `GET /manifest.webmanifest` (no login: name, colours, icon paths)
+  gives the home-screen name, `display` (standalone or browser) and icons;
+  `/theme/` was already allowed before login. `index.html`, `admin.html`
+  and `login.html` link the 32px icon, the 180px `apple-touch-icon` and
+  the manifest instead of `favicon.ico`.
+- Categories: `category_service.py` `admin_view`/`save_admin`,
+  `known_icon_names`/`check_icon`; `GET|PUT /admin/customisation/categories`.
+- `common/components/IconPicker.vue` (every icon by the font's own groups,
+  from `common/utils/materialIconNames.js`, generated from the package's
+  category folders: 932 names in 16 groups), `admin/components/customisation/`.
+
+**Retiring a shipped file: `tools/RETIRED_FILES` (new).** Lines of `<path
+in the defaults layout> <sha256>...`. With `PLATFORM_REFRESH=true` the
+entrypoint deletes each listed file only while its sha256 is one an image
+shipped, and logs a file it keeps because it was changed. First entries:
+the Categories runner and script (`manage_categories`). Without this, the
+user-content runner would stay a Settings tab forever. Checked by running
+the entrypoint through its `APP_ROOT`/`DEFAULTS_DIR` hooks: the unchanged
+runner was removed, an edited script kept and logged.
+
+**Verified:**
+- Python: `tests/scheduling/schedule_admin_test.py` (13) and
+  `tests/customisation_test.py` (20) are new; the suite has the same 31
+  sandbox-only failures. `manage_categories_test.py` went with its script.
+- Frontend: 748/748 (new `scheduleText_test.js`); build clean.
+- Live server, Playwright at iPad Mini size: the schedule list in run
+  order; edit (Rules demo: switching Colour to Green showed File and
+  filled its 27 choices; weeks period and run count saved); pause (moved
+  last, "Paused"); Run now (toast with log link); colours preview and save
+  (light and dark, through to the script pages); icon picker search and
+  pick; app icon saved (PNGs, manifest colours); categories icon, reorder
+  and add saved to `categories.json`.
+
+**Still needs** the user's check on the NAS (iPad), including adding the
+page to the home screen.
 
 ## Upstream Sync Status
 

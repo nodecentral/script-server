@@ -143,8 +143,8 @@ RUN mkdir -p conf/runners
 # Every source path is spelled out (no `COPY conf/`) and .dockerignore drops runtime state, so a
 # checkout that has been run or used as a live mount can't leak conf/.htpasswd or
 # data/secrets.json into the image.
-# Every icon name in the bundled material-design-icons font, so Categories (manage_categories.py)
-# can refuse a name the font doesn't have - it would render as a blank square.
+# Every icon name in the bundled material-design-icons font, so Settings > Customisation can
+# refuse a category icon the font doesn't have - it would render as a blank square.
 COPY --from=web-builder /src/web-src/node_modules/material-design-icons/iconfont/codepoints /app/defaults/material-icons-codepoints
 COPY tools/default-conf.json /app/defaults/conf/conf.json
 COPY conf/logging.json conf/capabilities.json conf/secrets_defaults.json conf/categories.json /app/defaults/conf/
@@ -154,7 +154,7 @@ COPY data/.gitkeep /app/defaults/data/.gitkeep
 # Default look for this fork (indigo, v2.0.0+): user content like the rest of defaults/conf, so
 # seeded only if /app/conf/theme/theme.css is missing - edit or empty it on the NAS to change it.
 COPY samples/themes/indigo/theme.css /app/defaults/conf/theme/theme.css
-COPY tools/PLATFORM_FILES /app/defaults/PLATFORM_FILES
+COPY tools/PLATFORM_FILES tools/RETIRED_FILES /app/defaults/
 
 # Fail the build if the manifest names a file the image doesn't ship (a typo or a rename would
 # otherwise silently stop that file being kept current); merely notify about shared/preload

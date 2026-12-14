@@ -21,7 +21,23 @@ the sidebar. Newest first.
 - **Try it:** Script Server › Form Demos has three demos (Backup, Field Types, Rules) that change
   nothing and show what they received.
 - **Existing scripts look and work as before.** Nothing needs changing.
-- Updated scripting guide (SCRIPTING.md 2.32.0): "Presenting the form".
+- **New Settings tab: Schedules.** Everything scheduled, in the order it will run, with when it
+  runs next. Edit any schedule (its timing and the values it runs with), run it now, pause and
+  resume it, or delete it.
+- **New Settings tab: Customisation.**
+  - **Colours:** pick a colour (or any colour you like), light or dark mode, and a gradient or
+    plain title banner. The page changes as you pick; nothing is saved until you press Save.
+  - **Home screen and bookmark icon:** choose the icon, its colours and the name used when you
+    add Script Server to the iPad home screen or bookmark it, and whether it opens like an app.
+  - **Categories:** every sidebar category with its icon. Tap an icon to pick a new one from all
+    the icons there are, shown as they look, with search. Reorder, add, and remove unused ones.
+- **The old Categories tab is gone**: Customisation does its job. An unchanged copy of its runner
+  is removed automatically; one you edited is left for you to delete
+  (`conf/runners/manage_categories.json`).
+- **Note for Script Server 2:** a paused schedule is only paused on 3.3.0 and later. If the same
+  folders are ever run by an older server, it runs paused schedules.
+- Updated scripting guide (SCRIPTING.md 2.32.1): "Presenting the form"; categories are edited in
+  Settings › Customisation.
 
 ## 3.2.1 — 2026-11-25
 

@@ -698,13 +698,13 @@ change is in this repo:
    list, prompt for a rebuild.
 
 2. **Scheduling** — *Config/verification*. Already a built-in script-server feature
-   (`src/scheduling/`, `SchedulePanel.vue`). Needs verifying it works cleanly with our runner
-   parameter types (e.g. dynamic dropdowns re-resolving at scheduled run time) and documenting the
-   workflow — not built from scratch.
+   (`src/scheduling/`, `SchedulePanel.vue`). 3.3.0 added Settings › Schedules (list in run
+   order, edit, run now, pause, delete). Still to verify on the NAS: dynamic dropdowns
+   re-resolving at scheduled run time, and documenting the workflow.
 
-3. **System-following theme** — *Config only*. Author `conf/theme/theme.css` using
-   `@media (prefers-color-scheme: dark)` — script-server already serves this file if present. Zero
-   code changes for automatic light/dark; a manual in-UI toggle would be a Core change on top of this.
+3. **System-following theme** — *Core change, small*. 3.3.0's Settings › Customisation has a
+   manual Light/Dark choice (it writes `conf/theme/theme.css`). Still open: an "Automatic"
+   choice that wraps the dark block in `@media (prefers-color-scheme: dark)`.
 
 4. **Hook Secret Ingredients Check into Import from Gitea's apply step** — *Admin script edit*.
    Lower priority now than when this was written: the per-script preload pattern (see Done below

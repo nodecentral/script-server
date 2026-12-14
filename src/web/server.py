@@ -24,10 +24,14 @@ from communications.alerts_service import AlertsService
 from config.config_service import ConfigService, ConfigNotAllowedException, HELP_ASSET_TYPES, InvalidAccessException, \
     CorruptConfigFileException
 from config.exceptions import InvalidConfigException
-from config.category_service import CategoryService, default_categories_file, to_external as category_to_external
+from config.category_service import CategoryService, default_categories_file, to_external as category_to_external, \
+    InvalidCategoriesException
 from execution.execution_service import ExecutionService
 from execution.logging import ExecutionLoggingService, InvalidCursorException
 from features import gitea_origin
+from features import customisation
+from features.customisation import AppearanceService, InvalidCustomisationException, shipped_theme_file, \
+    default_icon_file
 from features.file_download_feature import FileDownloadFeature
 from features.file_upload_feature import FileUploadFeature
 from model import external_model
@@ -36,8 +40,10 @@ from model.model_helper import is_empty, InvalidFileException, AccessProhibitedE
 from model.parameter_config import WrongParameterUsageException
 from model.script_config import InvalidValueException, ParameterNotFoundException
 from model.server_conf import ServerConfig, XSRF_PROTECTION_TOKEN, XSRF_PROTECTION_DISABLED, XSRF_PROTECTION_HEADER
-from scheduling.schedule_service import ScheduleService, UnavailableScriptException, InvalidScheduleException
+from scheduling.schedule_service import ScheduleService, UnavailableScriptException, InvalidScheduleException, \
+    ScheduleNotFoundException
 from utils import file_utils as file_utils
+from utils import date_utils
 from utils import tornado_utils, os_utils, env_utils, custom_json
 from utils.audit_utils import get_audit_name_from_request
 from utils.exceptions.missing_arg_exception import MissingArgumentException
@@ -582,6 +588,18 @@ class AuthorizedStaticFileHandler(BaseStaticHandler):
 class ThemeStaticFileHandler(AuthorizedStaticFileHandler):
 
     async def get(self, path: str, include_body: bool = True) -> None:
+        if path.startswith('app-icon-') and not os.path.exists(os.path.join(self.root, path)):
+            # no icon saved in Customisation yet: the built-in one (3.3.0)
+            default_path = default_icon_file(self.application.web_folder, path)
+            if default_path is None:
+                raise tornado.web.HTTPError(404)
+            self.absolute_path = default_path  # tornado's etag is computed from it
+            self.set_header('Content-Type', 'image/png')
+            self.set_header('Cache-Control', 'no-cache')
+            with open(default_path, 'rb') as f:
+                self.write(f.read())
+            return
+
         if path == 'theme.css':
             self.absolute_path = self.get_absolute_path(self.root, path)
             if not os.path.exists(self.absolute_path):
@@ -863,6 +881,253 @@ class AddSchedule(StreamUploadRequestHandler):
         self.write(json.dumps({'id': id}))
 
 
+def _read_json_body(handler):
+    try:
+        body = json.loads(handler.request.body or b'{}')
+    except ValueError:
+        raise tornado.web.HTTPError(400, reason='Request body should be JSON')
+    if not isinstance(body, dict):
+        raise tornado.web.HTTPError(400, reason='Request body should be a JSON object')
+    return body
+
+
+# --- Settings > Customisation (3.3.0) ---
+
+def _category_usage(application, user):
+    """(category names as runners give them, {lowercased name: [script names]})"""
+    configs = application.config_service.list_configs(user, 'edit')
+    used_names = []
+    usage = {}
+    for conf in configs:
+        name = (conf.category or '').strip()
+        if not name:
+            continue
+        used_names.append(name)
+        usage.setdefault(name.lower(), []).append(conf.name)
+    return used_names, usage
+
+
+class AdminCategoriesEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    @inject_user
+    def get(self, user):
+        used_names, usage = _category_usage(self.application, user)
+        self.write(json.dumps(self.application.category_service.admin_view(used_names, usage)))
+
+    @requires_admin_rights
+    @inject_user
+    def put(self, user):
+        body = _read_json_body(self)
+        used_names, usage = _category_usage(self.application, user)
+        # usage keys follow the canonical spelling, as CategoryService matches names case-insensitively
+        try:
+            self.application.category_service.save_admin(
+                body.get('categories'), usage, body.get('uncategorisedIcon'))
+        except InvalidCategoriesException as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        self.write(json.dumps(self.application.category_service.admin_view(used_names, usage)))
+
+
+class AdminAppearanceEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    def get(self):
+        self.write(json.dumps(self.application.appearance_service.describe()))
+
+
+class AdminThemeEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    def post(self):
+        """Preview: the theme.css these choices would give, without saving."""
+        body = _read_json_body(self)
+        service = self.application.appearance_service
+        settings = {**service.read_settings(), **{k: v for k, v in body.items() if v is not None}}
+        try:
+            css = customisation.generate_theme_css(settings)
+        except InvalidCustomisationException as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        self.set_header('Content-Type', 'text/css; charset=utf-8')
+        self.write(css)
+
+    @requires_admin_rights
+    def put(self):
+        body = _read_json_body(self)
+        try:
+            self.application.appearance_service.save_theme(body)
+        except InvalidCustomisationException as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        self.write(json.dumps(self.application.appearance_service.describe()))
+
+
+class AdminAppIconEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    def put(self):
+        body = _read_json_body(self)
+        try:
+            self.application.appearance_service.save_app(body.get('settings') or {}, body.get('icons'))
+        except InvalidCustomisationException as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        self.write(json.dumps(self.application.appearance_service.describe()))
+
+    @requires_admin_rights
+    def delete(self):
+        self.application.appearance_service.reset_app_icon()
+        self.write(json.dumps(self.application.appearance_service.describe()))
+
+
+class GetWebManifest(BaseRequestHandler):
+    """The web app manifest: the name and icon a browser uses when the page is added to a home
+    screen. Not behind login - it holds only the name, colours and icon paths."""
+
+    def get(self):
+        manifest = self.application.appearance_service.manifest(self.application.server_config.title)
+        self.set_header('Content-Type', 'application/manifest+json; charset=utf-8')
+        self.set_header('Cache-Control', 'no-cache')
+        self.write(json.dumps(manifest))
+
+
+# --- Settings > Schedules (3.3.0) ---
+
+def _schedule_to_external(job, next_time):
+    schedule = job.schedule
+    end_arg = schedule.end_arg
+    if schedule.end_option == 'end_datetime' and end_arg is not None:
+        end_arg = date_utils.to_iso_string(end_arg)
+
+    if not job.enabled:
+        status = 'paused'
+    elif next_time is None:
+        status = 'finished'
+    else:
+        status = 'scheduled'
+
+    return {
+        'id': job.id,
+        'scriptName': job.script_name,
+        'user': job.user.get_audit_name(),
+        'enabled': job.enabled,
+        'status': status,
+        'nextRun': date_utils.to_iso_string(next_time) if next_time else None,
+        'parameterValues': job.parameter_values,
+        'schedule': {
+            'repeatable': schedule.repeatable,
+            'startDatetime': date_utils.to_iso_string(schedule.start_datetime),
+            'endOption': schedule.end_option,
+            'endArg': end_arg,
+            'repeatUnit': schedule.repeat_unit,
+            'repeatPeriod': schedule.repeat_period,
+            'weekDays': schedule.weekdays,
+            'executionsCount': schedule.executions_count,
+        }
+    }
+
+
+def _load_schedule_form(config_service, job, parameter_values):
+    """The script's parameters (choices filled in for these values) and the values as the script
+    model normalises them. Invalid values are skipped, so a stale schedule can still be edited."""
+    model = config_service.load_config_model(job.script_name, job.user, parameter_values,
+                                             skip_invalid_parameters=True)
+    if model is None:
+        raise UnavailableScriptException('Script "' + job.script_name + '" no longer exists')
+
+    external = external_model.config_to_external(model, None)
+    values = {}
+    for name, wrapper in model.parameter_values.items():
+        if wrapper.user_value is not None:
+            values[name] = wrapper.user_value
+    return {'parameters': external['parameters'], 'values': values, 'sections': external['sections']}
+
+
+class AdminSchedulesEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    def get(self):
+        jobs = self.application.schedule_service.list_jobs()
+        self.write(json.dumps({'schedules': [_schedule_to_external(job, next_time) for job, next_time in jobs]},
+                              default=str))
+
+
+class AdminScheduleEndpoint(BaseRequestHandler):
+    def _job(self, job_id):
+        try:
+            return self.application.schedule_service.get_job(job_id)
+        except ScheduleNotFoundException as e:
+            raise tornado.web.HTTPError(404, reason=str(e))
+
+    @requires_admin_rights
+    async def get(self, job_id):
+        job = self._job(job_id)
+        service = self.application.schedule_service
+        try:
+            form = await run_off_ioloop(_load_schedule_form, self.application.config_service, job,
+                                        job.parameter_values)
+        except (UnavailableScriptException, ConfigNotAllowedException) as e:
+            form = {'parameters': [], 'values': job.parameter_values, 'sections': [],
+                    'error': str(e) or 'The script is not available'}
+        self.write(json.dumps({'schedule': _schedule_to_external(job, service.next_run_time(job)), 'form': form},
+                              default=str))
+
+    @requires_admin_rights
+    async def put(self, job_id):
+        body = _read_json_body(self)
+        service = self.application.schedule_service
+        self._job(job_id)
+
+        schedule = body.get('schedule')
+        try:
+            job = await run_off_ioloop(
+                service.update_job,
+                job_id,
+                body.get('parameterValues'),
+                external_model.parse_external_schedule(schedule) if schedule is not None else None,
+                body.get('enabled'))
+        except ScheduleNotFoundException as e:
+            raise tornado.web.HTTPError(404, reason=str(e))
+        except (UnavailableScriptException, InvalidScheduleException) as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        except InvalidValueException as e:
+            raise tornado.web.HTTPError(422, reason=e.get_user_message())
+
+        self.write(json.dumps({'schedule': _schedule_to_external(job, service.next_run_time(job))}, default=str))
+
+    @requires_admin_rights
+    def delete(self, job_id):
+        try:
+            self.application.schedule_service.delete_job(job_id)
+        except ScheduleNotFoundException as e:
+            raise tornado.web.HTTPError(404, reason=str(e))
+
+
+class AdminScheduleFormEndpoint(BaseRequestHandler):
+    """The edit form again for changed values, so dependent dropdowns follow the new picks."""
+
+    @requires_admin_rights
+    async def post(self, job_id):
+        body = _read_json_body(self)
+        try:
+            job = self.application.schedule_service.get_job(job_id)
+        except ScheduleNotFoundException as e:
+            raise tornado.web.HTTPError(404, reason=str(e))
+        try:
+            form = await run_off_ioloop(_load_schedule_form, self.application.config_service, job,
+                                        body.get('parameterValues') or {})
+        except (UnavailableScriptException, ConfigNotAllowedException) as e:
+            raise tornado.web.HTTPError(422, reason=str(e) or 'The script is not available')
+        self.write(json.dumps(form, default=str))
+
+
+class AdminScheduleRunEndpoint(BaseRequestHandler):
+    @requires_admin_rights
+    async def post(self, job_id):
+        try:
+            execution_id = await run_off_ioloop(self.application.schedule_service.run_now, job_id)
+        except ScheduleNotFoundException as e:
+            raise tornado.web.HTTPError(404, reason=str(e))
+        except UnavailableScriptException as e:
+            raise tornado.web.HTTPError(422, reason=str(e))
+        except InvalidValueException as e:
+            raise tornado.web.HTTPError(422, reason=e.get_user_message())
+        self.write(json.dumps({'executionId': execution_id}))
+
+
 _model_load_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='model-load')
 
 
@@ -974,6 +1239,15 @@ def init(server_config: ServerConfig,
                 (r'/admin/scripts/([^/]+)', AdminScriptEndpoint),
                 (r'/admin/scripts/([^/]*)/code', AdminGetScriptCodeEndpoint),
                 (r'/admin/scripts/([^/]*)/origin', AdminScriptOriginEndpoint),
+                (r'/admin/customisation/categories', AdminCategoriesEndpoint),
+                (r'/admin/customisation/appearance', AdminAppearanceEndpoint),
+                (r'/admin/customisation/theme', AdminThemeEndpoint),
+                (r'/admin/customisation/app-icon', AdminAppIconEndpoint),
+                (r'/admin/schedules', AdminSchedulesEndpoint),
+                (r'/admin/schedules/([^/]+)', AdminScheduleEndpoint),
+                (r'/admin/schedules/([^/]+)/form', AdminScheduleFormEndpoint),
+                (r'/admin/schedules/([^/]+)/run', AdminScheduleRunEndpoint),
+                (r'/manifest.webmanifest', GetWebManifest),
                 (r"/", ProxiedRedirectHandler, {"url": "/index.html"})]
 
     if auth.is_enabled():
@@ -1015,6 +1289,8 @@ def init(server_config: ServerConfig,
     application.execution_logging_service = execution_logging_service
     application.config_service = config_service
     application.category_service = CategoryService(conf_folder, default_categories_file())
+    application.appearance_service = AppearanceService(conf_folder, shipped_theme_file())
+    application.web_folder = 'web'
     application.alerts_service = alerts_service
     application.identification = identification
     application.max_request_size_mb = server_config.max_request_size_mb

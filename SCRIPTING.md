@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.32.0
+Version: 2.32.1
 Last updated: 2026-12-14
 
 This is the **focused** convention doc for any Claude session writing
@@ -296,8 +296,9 @@ someone picks a better one. Prefer an existing category, and if you do
 need a new one, raise it in the `nodecentral/script-server` session so it
 gets a proper icon in the shipped file. **Your runner and scripts must not
 set an icon or write `conf/categories.json`:** the admin owns it, and
-changes it in **Settings › Categories** (3.1.0+), which also gives any
-category stuck on the generic icon the image's icon. One character fits
+changes it in **Settings › Customisation** (3.3.0+; Settings › Categories
+in 3.1.0 to 3.2.x), which also suggests the image's icon for any category
+stuck on the generic one. One character fits
 the icon box, so a text icon is a single character (£ or one emoji). An icon is a Material Icons name **from the bundled
 `material-design-icons@3.0.1` font** (newer names like `category` or
 `currency_pound` don't exist there), or any short text/emoji, which is

@@ -6,6 +6,8 @@ import ScriptConfig from '../components/scripts-config/ScriptConfig';
 import ScriptConfigListPage from '../components/scripts-config/ScriptConfigListPage';
 import ScriptsList from '../components/scripts-config/ScriptsList';
 import SettingsScriptPage from '../components/settings/SettingsScriptPage';
+import CustomisationPage from '../components/customisation/CustomisationPage';
+import SchedulesPage from '../components/schedules/SchedulesPage';
 
 Vue.use(VueRouter);
 
@@ -25,6 +27,8 @@ const router = new VueRouter({
                 {path: ':scriptName', component: ScriptConfig, props: true}
             ]
         },
+        {path: '/schedules', component: SchedulesPage},
+        {path: '/customisation', component: CustomisationPage},
         {
             // placement=settings runners (Import from Gitea, Install Package, Secrets Manager...)
             path: '/settings/:scriptName',

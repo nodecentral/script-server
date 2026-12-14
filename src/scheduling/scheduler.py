@@ -45,4 +45,13 @@ class Scheduler:
         self.scheduling_thread.join(1)
 
     def schedule(self, execute_at_datetime, callback, params):
-        self.scheduler.enterabs(execute_at_datetime.timestamp(), 1, callback, params)
+        return self.scheduler.enterabs(execute_at_datetime.timestamp(), 1, callback, params)
+
+    def cancel(self, event):
+        """Removes a queued event; one that already ran (or was cancelled) is ignored."""
+        if event is None:
+            return
+        try:
+            self.scheduler.cancel(event)
+        except ValueError:
+            pass

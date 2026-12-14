@@ -12,8 +12,9 @@ category the file doesn't know yet - a script created through the admin form, a 
 via Import from Gitea, a file copied in by hand - the category is appended the next time the script
 list is loaded. It gets the icon the image's own copy of categories.json has for it, if any (3.1.0;
 before, a category the image knew, like Energy, still arrived on an older install with the generic
-icon), else the default icon. An admin can then change it, in the file or with the Categories
-settings tab (scripts/manage_categories.py); nothing here ever changes or removes an existing entry.
+icon), else the default icon. An admin can then change it, in the file or in Settings >
+Customisation (admin_view/save_admin, 3.3.0). Loading the script list never changes or removes an
+existing entry; only save_admin, the admin's own edit, does.
 
 Category names match case-insensitively ("finance" in a runner lands in "Finance"), and the
 spelling in categories.json is the one shown, so a casing slip in one repo doesn't split a
@@ -23,6 +24,8 @@ category in two.
 import json
 import logging
 import os
+import re
+import shutil
 import threading
 from typing import Iterable, List, Optional
 
@@ -63,6 +66,48 @@ def _serialize(content):
             lines.append('  ' + key_json + ': ' + value_json + comma)
     lines.append('}')
     return '\n'.join(lines) + '\n'
+
+
+LIGATURE = re.compile(r'^[a-z0-9_]+$')   # the sidebar's rule (isLigatureIcon in categories.js)
+
+
+class InvalidCategoriesException(Exception):
+    pass
+
+
+def codepoints_file():
+    """The icon font's list of icon names: copied into the image by the Dockerfile, or the web
+    build's node_modules when running from a checkout. None if neither exists."""
+    candidates = [
+        os.path.join(os.environ.get('DEFAULTS_DIR', '/app/defaults'), 'material-icons-codepoints'),
+        os.path.join(os.path.dirname(__file__), '..', '..', 'web-src', 'node_modules',
+                     'material-design-icons', 'iconfont', 'codepoints'),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def known_icon_names():
+    path = codepoints_file()
+    if path is None:
+        return None
+    with open(path, encoding='utf-8') as f:
+        return {line.split()[0] for line in f if line.strip()}
+
+
+def check_icon(icon, names=None):
+    """A Material Icons name the font has, or one or two characters (e.g. £ or an emoji)."""
+    icon = _normalize_name(icon)
+    if icon is None:
+        raise InvalidCategoriesException('An icon is empty')
+    if LIGATURE.match(icon):
+        if (names is not None) and (icon not in names):
+            raise InvalidCategoriesException('"' + icon + '" is not in the icon font, so it would show blank')
+    elif len(icon) > 2:
+        raise InvalidCategoriesException('"' + icon + '" is text, and only one character fits the icon box')
+    return icon
 
 
 def default_categories_file():
@@ -196,6 +241,92 @@ class CategoryService:
                 'uncategorised': uncategorised,
                 'aliases': aliases
             }
+
+    # --- the admin Customisation tab (3.3.0) ---
+
+    def admin_view(self, used_categories, usage) -> dict:
+        """Categories in rail order, each with the scripts using it and the image's own icon for it.
+        used_categories: the category names runners give; usage: {lowercased name: [script names]}"""
+        resolved = self.resolve(used_categories)
+        with self._lock:
+            content = self._read_file() or {}
+        default_icon = _normalize_name(content.get('default_icon')) or FALLBACK_DEFAULT_ICON
+        image_icons = _read_known_icons(self._defaults_file) if self._defaults_file else {}
+
+        return {
+            'categories': [{
+                'name': entry['name'],
+                'icon': entry['icon'],
+                'scripts': sorted(usage.get(entry['name'].lower(), [])),
+                'imageIcon': image_icons.get(entry['name'].lower())
+            } for entry in resolved['categories']],
+            'uncategorised': {**resolved['uncategorised'],
+                              'scripts': sorted(usage.get(resolved['uncategorised']['name'].lower(), []))},
+            'defaultIcon': default_icon
+        }
+
+    def save_admin(self, entries, usage, uncategorised_icon=None) -> None:
+        """Replaces the category list (order, names, icons) with entries [{name, icon}]. A category
+        still used by a script can't be removed: the next script list would only add it back."""
+        if not isinstance(entries, list):
+            raise InvalidCategoriesException('Categories should be a list')
+
+        names = known_icon_names()
+        new_categories = []
+        seen = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise InvalidCategoriesException('Each category should be an object')
+            name = _normalize_name(entry.get('name'))
+            if name is None:
+                raise InvalidCategoriesException('A category has no name')
+            if len(name) > 40:
+                raise InvalidCategoriesException('"' + name + '" is too long (40 characters at most)')
+            if name.lower() in seen:
+                raise InvalidCategoriesException('"' + name + '" is listed twice')
+            seen.add(name.lower())
+            new_categories.append({'name': name, 'icon': check_icon(entry.get('icon'), names)})
+
+        with self._lock:
+            content = self._read_file()
+            if content is None:
+                if os.path.exists(self._path):
+                    raise InvalidCategoriesException(
+                        self._path + ' is not valid JSON: fix or delete it (the image re-creates it on restart)')
+                content = {}
+
+            uncategorised_name = FALLBACK_UNCATEGORISED['name']
+            if isinstance(content.get('uncategorised'), dict):
+                uncategorised_name = _normalize_name(content['uncategorised'].get('name')) or uncategorised_name
+            if uncategorised_name.lower() in seen:
+                raise InvalidCategoriesException('"' + uncategorised_name + '" is the name for scripts with no category')
+
+            for old in content.get('categories') or []:
+                old_name = _normalize_name(old.get('name')) if isinstance(old, dict) else None
+                if (old_name is None) or (old_name.lower() in seen):
+                    continue
+                users = usage.get(old_name.lower()) or []
+                if users:
+                    shown = ', '.join(sorted(users)[:5]) + (' and more' if len(users) > 5 else '')
+                    raise InvalidCategoriesException(
+                        '%s is used by %d script(s) (%s), so it would come straight back. Move those scripts '
+                        'to another category first.' % (old_name, len(users), shown))
+
+            content['categories'] = new_categories
+            if uncategorised_icon is not None:
+                uncategorised = content.get('uncategorised')
+                if not isinstance(uncategorised, dict):
+                    uncategorised = dict(FALLBACK_UNCATEGORISED)
+                uncategorised['icon'] = check_icon(uncategorised_icon, names)
+                content['uncategorised'] = uncategorised
+
+            if os.path.exists(self._path):
+                shutil.copy2(self._path, self._path + '.bak')
+            if not self._write_file(content):
+                raise InvalidCategoriesException('Could not write ' + self._path)
+
+        LOGGER.info('Categories saved from the Customisation tab: ' +
+                    ', '.join(c['name'] + ' (' + c['icon'] + ')' for c in new_categories))
 
     @staticmethod
     def canonical_name(category, resolved) -> Optional[str]:

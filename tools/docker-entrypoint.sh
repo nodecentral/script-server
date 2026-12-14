@@ -19,7 +19,8 @@
 #    containing folder is never deleted or replaced, and files the image doesn't ship (your own
 #    scripts/shared/foo.py, an imported repo's preload) are never touched.
 #
-# Nothing is ever deleted.
+# Nothing is ever deleted, except a file listed in /app/defaults/RETIRED_FILES whose content is
+# still exactly what an earlier image shipped (so a retired runner doesn't linger as a tab).
 #
 # Environment (all optional):
 #   PUID / PGID              run the app as this uid/gid instead of root, and own everything this
@@ -50,12 +51,14 @@ done
 APP_ROOT="${APP_ROOT:-/app}"
 DEFAULTS="${DEFAULTS_DIR:-$APP_ROOT/defaults}"
 MANIFEST="$DEFAULTS/PLATFORM_FILES"
+RETIRED_LIST="$DEFAULTS/RETIRED_FILES"
 
 SEEDED=0        # user-content files newly copied in
 KEPT=0          # user-content files that already existed (left alone)
 INSTALLED=0     # platform files that were missing and have been put in place
 UPDATED=0       # platform files overwritten because their content differed from the image's
 CURRENT=0       # platform files already identical to the image's copy
+RETIRED=0       # retired files removed (unchanged copies of what an earlier image shipped)
 FAILED=0        # things we could not do (logged as WARN, never fatal)
 
 log() { printf '[entrypoint] %s\n' "$*"; }
@@ -239,6 +242,37 @@ refresh_platform_files() {
     done < "$MANIFEST"
 }
 
+# Files an earlier image shipped and this one doesn't (RETIRED_FILES): removed only while their
+# content is byte-for-byte a shipped version, so nothing anyone changed is ever deleted.
+retire_files() {
+    [ -f "$RETIRED_LIST" ] || return 0
+    command -v sha256sum >/dev/null 2>&1 || { warn "no sha256sum - retired files left alone"; return 0; }
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in '' | '#'*) continue ;; esac
+        rel="${line%% *}"
+        hashes=" ${line#* } "
+        if ! safe_relpath "$rel" || ! dst="$(target_for "$rel")"; then
+            warn "ignoring unusable RETIRED_FILES entry '$rel'"
+            continue
+        fi
+        [ -f "$dst" ] && [ ! -L "$dst" ] || continue
+
+        sum="$(sha256sum "$dst" 2>/dev/null | cut -d' ' -f1)"
+        case "$hashes" in
+            *" $sum "*)
+                if rm -f "$dst" 2>/dev/null; then
+                    log "retired file removed: $rel (no longer part of the image)"
+                    RETIRED=$((RETIRED + 1))
+                else
+                    warn "could not remove retired file $dst"
+                fi
+                ;;
+            *) log "retired file kept, because it was changed here: $rel - delete it yourself if unused" ;;
+        esac
+    done < "$RETIRED_LIST"
+}
+
 # ---------------------------------------------------------------------------------------------
 # User content: fill-if-missing, per file, no clobbering. (Equivalent to `cp -rn`, but done per
 # file so each seeded file can be logged and so a future coreutils change to how `cp -n` reports
@@ -297,7 +331,10 @@ seed_tree() {
 }
 
 case "${PLATFORM_REFRESH:-true}" in
-    true) refresh_platform_files ;;
+    true)
+        refresh_platform_files
+        retire_files
+        ;;
     conf)
         log "PLATFORM_REFRESH=conf - refreshing conf/ platform files only, shared scripts left alone"
         refresh_platform_files
@@ -319,7 +356,7 @@ case "${SEED_DEFAULTS:-true}" in
     *) log "SEED_DEFAULTS=false - user content not seeded" ;;
 esac
 
-log "summary: seeded $SEEDED new file(s), left $KEPT existing file(s) alone; platform files: $INSTALLED installed, $UPDATED updated, $CURRENT already current"
+log "summary: seeded $SEEDED new file(s), left $KEPT existing file(s) alone; platform files: $INSTALLED installed, $UPDATED updated, $CURRENT already current; retired files removed: $RETIRED"
 
 # ---------------------------------------------------------------------------------------------
 # Execute bit on scripts. A ZIP download doesn't preserve it and Script-Server silently greys

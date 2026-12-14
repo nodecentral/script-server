@@ -5,7 +5,7 @@
         <a class="btn-flat left home-button" href="index.html">
           <i class="material-icons">home</i>
         </a>
-        <!-- Horizontal Settings menu: the two built-in admin pages, then one tab per
+        <!-- Horizontal Settings menu: the built-in admin pages, then one tab per
              placement=settings runner (scrolls sideways when they don't fit, e.g. on an iPad) -->
         <ul ref="tabs" class="tabs settings-tabs">
           <li class="tab">
@@ -13,6 +13,12 @@
           </li>
           <li class="tab">
             <router-link to="/scripts">Scripts</router-link>
+          </li>
+          <li class="tab">
+            <router-link to="/schedules">Schedules</router-link>
+          </li>
+          <li class="tab">
+            <router-link to="/customisation">Customisation</router-link>
           </li>
           <li v-if="settingsScripts.length" aria-hidden="true" class="tab-separator"></li>
           <li v-for="script in settingsScripts" :key="script.name" class="tab">
