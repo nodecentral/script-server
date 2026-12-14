@@ -21,7 +21,7 @@ import tornado.websocket
 from auth.identification import AuthBasedIdentification, IpBasedIdentification
 from auth.tornado_auth import TornadoAuth
 from communications.alerts_service import AlertsService
-from config.config_service import ConfigService, ConfigNotAllowedException, InvalidAccessException, \
+from config.config_service import ConfigService, ConfigNotAllowedException, HELP_ASSET_TYPES, InvalidAccessException, \
     CorruptConfigFileException
 from config.exceptions import InvalidConfigException
 from config.category_service import CategoryService, default_categories_file, to_external as category_to_external
@@ -591,6 +591,43 @@ class ThemeStaticFileHandler(AuthorizedStaticFileHandler):
         return await super().get(path, include_body)
 
 
+class GetScriptHelp(BaseRequestHandler):
+    """A runner's guide: its "help" Markdown file (3.3.0)."""
+
+    @check_authorization
+    @inject_user
+    def get(self, user, script_name):
+        try:
+            path = self.application.config_service.find_help_file(script_name, user)
+        except ConfigNotAllowedException:
+            raise tornado.web.HTTPError(403, 'Access to the script is denied')
+        if path is None:
+            raise tornado.web.HTTPError(404, 'This script has no guide')
+
+        self.set_header('Content-Type', 'text/markdown; charset=utf-8')
+        self.set_header('Cache-Control', 'no-cache')
+        self.write(file_utils.read_file(path))
+
+
+class GetScriptHelpAsset(BaseRequestHandler):
+    """A picture from a runner's guide folder."""
+
+    @check_authorization
+    @inject_user
+    def get(self, user, script_name, asset):
+        try:
+            path = self.application.config_service.find_help_file(script_name, user, asset=asset)
+        except ConfigNotAllowedException:
+            raise tornado.web.HTTPError(403, 'Access to the script is denied')
+        if path is None:
+            raise tornado.web.HTTPError(404, 'Not found')
+
+        self.set_header('Content-Type', HELP_ASSET_TYPES[os.path.splitext(path)[1].lower()])
+        self.set_header('Cache-Control', 'no-cache')
+        with open(path, 'rb') as f:
+            self.write(f.read())
+
+
 class ScriptParameterListFiles(BaseRequestHandler):
 
     @check_authorization
@@ -916,6 +953,8 @@ def init(server_config: ServerConfig,
                 (r'/scripts', GetScripts),
                 (r'/scripts/([^/]*)', ScriptConfigSocket),
                 (r'/scripts/([^/]*)/([^/]*)/list-files', ScriptParameterListFiles),
+                (r'/scripts/([^/]*)/help', GetScriptHelp),
+                (r'/scripts/([^/]*)/help/(.+)', GetScriptHelpAsset),
                 (r'/executions/start', ScriptExecute),
                 (r'/executions/stop/(.*)', ScriptStop),
                 (r'/executions/kill/(.*)', ScriptKill),

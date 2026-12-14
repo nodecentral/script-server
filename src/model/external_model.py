@@ -26,7 +26,12 @@ def config_to_external(config, id, external_id=None):
         'description': config.description,
         'schedulable': config.schedulable,
         'parameters': parameters,
-        'outputFormat': config.output_format
+        'outputFormat': config.output_format,
+        'summary': getattr(config, 'summary', None),
+        'hasHelp': bool(getattr(config, 'help', None)),
+        'sections': getattr(config, 'sections', []),
+        'foldOnExecute': getattr(config, 'fold_on_execute', True),
+        'preloadCollapsed': bool((getattr(config, 'preload_script', None) or {}).get('collapsed'))
     }
 
 
@@ -51,7 +56,14 @@ def parameter_to_external(parameter):
         'fileRecursive': parameter.file_recursive,
         'fileType': parameter.file_type,
         'requiredParameters': parameter.get_required_parameters(),
+        'label': parameter.label,
+        'hint': parameter.hint,
+        'placeholder': parameter.placeholder,
+        'helpAnchor': parameter.help_anchor,
+        'section': parameter.section,
+        'visibleIf': parameter.visible_if,
         'ui': {
+            'style': parameter.ui_style,
             'widthWeight': parameter.ui_width_weight,
             'separatorBefore': parameter.ui_separator._asdict() if parameter.ui_separator else None
         }

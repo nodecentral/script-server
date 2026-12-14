@@ -23,6 +23,9 @@ SCRIPT_EDIT_PATH_MODE = 'new_path'
 SCRIPT_PATH_FIELD = 'script_path'
 WORKING_DIR_FIELD = 'working_directory'
 
+HELP_ASSET_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+                    '.gif': 'image/gif', '.webp': 'image/webp'}
+
 LOGGER = logging.getLogger('config_service')
 
 class ConfigSearchResult(NamedTuple):
@@ -273,6 +276,44 @@ class ConfigService:
                 LOGGER.exception('Could not load script: ' + path)
 
         return self._visit_script_configs(load_script)
+
+    def find_help_file(self, name, user, asset=None):
+        """The runner's guide (its "help" Markdown file), or a picture next to it.
+
+        help is relative to the runner's working_directory, like script_path. Pictures are
+        served only from the guide's own folder (and below), only with HELP_ASSET_TYPES
+        extensions. Returns an absolute path, or None if there's no such file."""
+        search_result = self._find_config(name, user)
+        if search_result is None:
+            return None
+
+        (short_config, path, config_object) = search_result
+        if not self._can_access_script(user, short_config):
+            raise ConfigNotAllowedException()
+
+        help_value = (config_object or {}).get('help')
+        if not isinstance(help_value, str) or not help_value.strip():
+            return None
+
+        working_dir = config_object.get(WORKING_DIR_FIELD) or ''
+        help_path = os.path.realpath(os.path.join(os.getcwd(), working_dir, help_value.strip()))
+
+        if not help_path.lower().endswith('.md'):
+            LOGGER.warning('help of ' + name + ' should be a .md file: ' + help_value)
+            return None
+
+        if asset is None:
+            return help_path if os.path.isfile(help_path) else None
+
+        extension = os.path.splitext(asset)[1].lower()
+        if extension not in HELP_ASSET_TYPES:
+            return None
+
+        help_dir = os.path.dirname(help_path)
+        asset_path = os.path.realpath(os.path.join(help_dir, asset))
+        if not asset_path.startswith(help_dir + os.sep) or not os.path.isfile(asset_path):
+            return None
+        return asset_path
 
     def load_config_model(self, name, user, parameter_values=None, skip_invalid_parameters=False):
         search_result = self._find_config(name, user)

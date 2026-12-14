@@ -1146,7 +1146,7 @@ class PreloadScriptTest(unittest.TestCase):
 
         self.assertEqual(
             config.preload_script,
-            {'script': expected_script, 'output_format': expected_format}
+            {'script': expected_script, 'output_format': expected_format, 'collapsed': False}
         )
 
     @parameterized.expand([

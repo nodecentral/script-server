@@ -12,6 +12,8 @@ from model.model_helper import is_empty, read_bool_from_config, InvalidValueExce
 from model.parameter_config import ParameterModel
 from model.server_conf import LoggingConfig
 from model.template_property import TemplateProperty
+from model import visibility
+from model.visibility import VisibilityRuleException
 from react.properties import ObservableList, ObservableDict, observable_fields
 from utils import file_utils, custom_json
 from utils.object_utils import merge_dicts
@@ -127,7 +129,27 @@ class ConfigModel:
         for parameter in self.parameters:
             self.parameter_values[parameter.name] = parameter.create_value_wrapper_for_default()
 
+        self.update_visibility()
+
         self._included_config_prop.subscribe(lambda old, new: self._reload(old))
+
+    def update_visibility(self, user_values=None):
+        """Applies visible_if. user_values (name -> raw value) defaults to the current values."""
+        if user_values is None:
+            def get_value(parameter):
+                wrapper = self.parameter_values.get(parameter.name)
+                return wrapper.user_value if wrapper is not None else None
+        else:
+            def get_value(parameter):
+                return parameter.normalize_user_value(user_values.get(parameter.name))
+
+        hidden = visibility.compute_hidden(self.parameters, get_value)
+        for parameter in self.parameters:
+            parameter.set_hidden(parameter.name in hidden)
+        return hidden
+
+    def hidden_parameter_names(self):
+        return [p.name for p in self.parameters if p.hidden]
 
     def set_param_value(self, param_name, value):
         parameter = self.find_parameter(param_name)
@@ -143,10 +165,18 @@ class ConfigModel:
             raise InvalidValueException(param_name, validation_error)
 
         self.parameter_values[param_name] = value_wrapper
+        self.update_visibility()
 
     def set_all_param_values(self, param_values, skip_invalid_parameters=False):
         original_values = dict(self.parameter_values)
         processed = {}
+
+        # visible_if: hidden parameters get no value and no validation, whatever was sent
+        # (a schedule, Parameter History or an API call may carry values for them).
+        hidden = self.update_visibility(param_values)
+        for name in hidden:
+            if not is_empty(param_values.get(name)):
+                LOGGER.info('Dropping value of hidden parameter ' + name + ' in ' + self.name)
 
         anything_changed = True
 
@@ -167,6 +197,12 @@ class ConfigModel:
 
                 required_parameters = parameter.get_required_parameters()
                 if required_parameters and any(r not in processed for r in required_parameters):
+                    continue
+
+                if parameter.name in hidden:
+                    self.parameter_values[parameter.name] = parameter.create_value_wrapper(None)
+                    processed[parameter.name] = parameter
+                    anything_changed = True
                     continue
 
                 if parameter.constant:
@@ -221,6 +257,7 @@ class ConfigModel:
     def _reload(self, old_included_config):
         self._reload_config()
         self._reload_parameters(old_included_config)
+        self.update_visibility()
 
     def _reload_config(self):
         if self._included_config is None:
@@ -250,6 +287,12 @@ class ConfigModel:
         self.logging_config = LoggingConfig.from_json(config.get('logging'))
 
         self.preload_script = self._read_preload_script_conf(config.get('preload_script'))
+
+        # Form presentation (3.3.0), all optional
+        self.summary = read_str_from_config(config, 'summary', blank_to_none=True)
+        self.help = read_str_from_config(config, 'help', blank_to_none=True)
+        self.fold_on_execute = read_bool_from_config('fold_on_execute', config, default=True)
+        self.sections = _read_sections(config.get('sections'), self.name)
 
         if not self.script_command:
             raise Exception('No script_path is specified for ' + self.name)
@@ -305,6 +348,14 @@ class ConfigModel:
     def _validate_parameter_configs(self):
         for parameter in self.parameters:
             parameter.validate_parameter_dependencies(self.parameters)
+
+        earlier = OrderedDict()
+        for parameter in self.parameters:
+            try:
+                visibility.validate_rule(parameter.visible_if, parameter.name, earlier)
+            except VisibilityRuleException as e:
+                raise ParameterLoadException(parameter.name, e) from e
+            earlier[parameter.name] = parameter
 
     def _read_and_merge_included_paths(self, paths):
         if is_empty(paths):
@@ -366,7 +417,9 @@ class ConfigModel:
             LOGGER.warning(error_message + 'invalid format specified')
             format = OUTPUT_FORMAT_TERMINAL
 
-        return {'script': script, 'output_format': format}
+        collapsed = read_bool_from_config('collapsed', config, default=False)
+
+        return {'script': script, 'output_format': format, 'collapsed': collapsed}
 
     def run_preload_script(self):
         if not self.preload_script:
@@ -379,6 +432,26 @@ class ConfigModel:
             return OUTPUT_FORMAT_TERMINAL
 
         return self.preload_script.get('output_format')
+
+
+def _read_sections(config, script_name):
+    if not config:
+        return []
+    if not isinstance(config, list):
+        LOGGER.warning('"sections" of ' + str(script_name) + ' should be a list, ignored')
+        return []
+
+    sections = []
+    for section in config:
+        if not isinstance(section, dict) or not section.get('id'):
+            LOGGER.warning('A section of ' + str(script_name) + ' has no "id", ignored: ' + str(section))
+            continue
+        sections.append({
+            'id': str(section.get('id')),
+            'title': section.get('title') or str(section.get('id')),
+            'collapsed': read_bool_from_config('collapsed', section, default=False)
+        })
+    return sections
 
 
 def _read_name(file_path, json_object):

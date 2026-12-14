@@ -1,0 +1,66 @@
+{
+  "_comment": "Shared by src/tests/visibility_test.py and visibility_test.js: both implementations of visible_if must agree on every case.",
+  "rules": [
+    {"rule": {"action": "set"}, "values": {"action": "set"}, "visible": true},
+    {"rule": {"action": "set"}, "values": {"action": "delete"}, "visible": false},
+    {"rule": {"action": "set"}, "values": {}, "visible": false},
+    {"rule": {"action": "set"}, "values": {"action": ""}, "visible": false},
+    {"rule": {"action": ["set", "rotate"]}, "values": {"action": "rotate"}, "visible": true},
+    {"rule": {"action": ["set", "rotate"]}, "values": {"action": "delete"}, "visible": false},
+    {"rule": {"entry": {"not": "new"}}, "values": {"entry": "old"}, "visible": true},
+    {"rule": {"entry": {"not": "new"}}, "values": {"entry": "new"}, "visible": false},
+    {"rule": {"entry": {"not": "new"}}, "values": {}, "visible": true},
+    {"rule": {"entry": {"not": ["a", "b"]}}, "values": {"entry": "b"}, "visible": false},
+    {"rule": {"note": {"empty": false}}, "values": {"note": "hi"}, "visible": true},
+    {"rule": {"note": {"empty": false}}, "values": {"note": ""}, "visible": false},
+    {"rule": {"note": {"empty": false}}, "values": {"note": []}, "visible": false},
+    {"rule": {"note": {"empty": true}}, "values": {}, "visible": true},
+    {"rule": {"note": {"empty": false, "not": "x"}}, "values": {"note": "x"}, "visible": false},
+    {"rule": {"flag": true}, "values": {"flag": true}, "visible": true},
+    {"rule": {"flag": true}, "values": {"flag": "true"}, "visible": true},
+    {"rule": {"flag": true}, "values": {"flag": false}, "visible": false},
+    {"rule": {"flag": "true"}, "values": {"flag": true}, "visible": true},
+    {"rule": {"flag": false}, "values": {"flag": false}, "visible": true},
+    {"rule": {"count": 5}, "values": {"count": "5"}, "visible": true},
+    {"rule": {"tags": "b"}, "values": {"tags": ["a", "b"]}, "visible": true},
+    {"rule": {"tags": "c"}, "values": {"tags": ["a", "b"]}, "visible": false},
+    {"rule": {"tags": {"not": "b"}}, "values": {"tags": ["a", "b"]}, "visible": false},
+    {"rule": {"a": "1", "b": "2"}, "values": {"a": "1", "b": "2"}, "visible": true},
+    {"rule": {"a": "1", "b": "2"}, "values": {"a": "1", "b": "3"}, "visible": false},
+    {"rule": {"any": [{"a": "1"}, {"b": "2"}]}, "values": {"a": "0", "b": "2"}, "visible": true},
+    {"rule": {"any": [{"a": "1"}, {"b": "2"}]}, "values": {"a": "0", "b": "0"}, "visible": false},
+    {"rule": {"all": [{"a": "1"}, {"b": "2"}]}, "values": {"a": "1", "b": "0"}, "visible": false},
+    {"rule": {"any": [{"a": "1"}, {"all": [{"b": "2"}, {"c": "3"}]}]}, "values": {"b": "2", "c": "3"}, "visible": true}
+  ],
+  "chains": [
+    {
+      "_comment": "A hidden parameter counts as empty for the ones below it.",
+      "parameters": [
+        {"name": "action"},
+        {"name": "dest", "visible_if": {"action": "backup"}},
+        {"name": "folder", "visible_if": {"dest": "nas"}},
+        {"name": "anything", "visible_if": {"folder": {"empty": true}}}
+      ],
+      "values": {"action": "restore", "dest": "nas", "folder": "/x"},
+      "hidden": ["dest", "folder"]
+    },
+    {
+      "parameters": [
+        {"name": "action"},
+        {"name": "dest", "visible_if": {"action": "backup"}},
+        {"name": "folder", "visible_if": {"dest": "nas"}}
+      ],
+      "values": {"action": "backup", "dest": "nas"},
+      "hidden": []
+    },
+    {
+      "parameters": [
+        {"name": "action"},
+        {"name": "dest", "visible_if": {"action": "backup"}},
+        {"name": "folder", "visible_if": {"dest": "nas"}}
+      ],
+      "values": {},
+      "hidden": ["dest", "folder"]
+    }
+  ]
+}

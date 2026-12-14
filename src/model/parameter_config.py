@@ -24,6 +24,16 @@ LOGGER = logging.getLogger('script_server.parameter_config')
 
 ParameterUiSeparator = namedtuple('ParameterUiSeparator', ['type', 'title'])
 
+UI_STYLES = ['buttons']
+
+
+def _read_optional_str(config, key):
+    value = config.get(key)
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value if value else None
+
 
 @observable_fields(
     'param',
@@ -68,6 +78,10 @@ class ParameterModel(object):
 
         self._original_config = parameter_config
         self._parameter_value_wrappers = other_param_values
+        # Set by ConfigModel from visible_if. A hidden parameter isn't sent or validated, and
+        # its dependent values script waits until it is shown again (_values_stale).
+        self.hidden = False
+        self._values_stale = False
 
         self._setup()
 
@@ -98,6 +112,15 @@ class ParameterModel(object):
         # assume it was really auto-filled (a user can always overtype it). See
         # web-src/src/main-app/store/scriptSetup.js's deriveCopyFromValue() for the frontend half.
         self.copy_from = config.get('copy_from')
+        # Form presentation (3.3.0), all optional. label/hint/placeholder/help_anchor/section are
+        # display only; visible_if decides whether the parameter is shown, sent and validated
+        # (see model/visibility.py and ConfigModel.update_visibility).
+        self.label = _read_optional_str(config, 'label')
+        self.hint = _read_optional_str(config, 'hint')
+        self.placeholder = _read_optional_str(config, 'placeholder')
+        self.help_anchor = _read_optional_str(config, 'help_anchor')
+        self.section = _read_optional_str(config, 'section')
+        self.visible_if = config.get('visible_if')
         self.secure = read_bool_from_config('secure', config, default=False)
         self.separator = config.get('separator', ',')
         self.multiselect_argument_type = read_str_from_config(
@@ -127,6 +150,15 @@ class ParameterModel(object):
         ui_config = config.get('ui')
         if ui_config:
             self.ui_width_weight = read_int_from_config('width_weight', ui_config)
+
+        self.ui_style = None
+        if ui_config and ui_config.get('style'):
+            style = str(ui_config.get('style')).lower()
+            if style in UI_STYLES:
+                self.ui_style = style
+            else:
+                LOGGER.warning('Unknown ui.style "' + style + '" for parameter ' + str(self.name)
+                               + ', expected one of ' + str(UI_STYLES))
 
         if ui_config:
             self.ui_separator = _read_ui_separator(ui_config)
@@ -207,7 +239,19 @@ class ParameterModel(object):
         if key not in values_provider.get_required_parameters():
             return
 
+        if self.hidden:
+            self._values_stale = True
+            return
+
         self._reload_values()
+
+    def set_hidden(self, hidden):
+        if self.hidden == hidden:
+            return
+        self.hidden = hidden
+        if not hidden and self._values_stale:
+            self._values_stale = False
+            self._reload_values()
 
     def _reload_values(self):
         values_provider = self._values_provider

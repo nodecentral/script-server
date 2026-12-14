@@ -184,7 +184,9 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
         self.assertEqual(
             {'event': event_type,
              'data': {'clientModelId': external_model_id, 'name': 'Test script 1', 'outputFormat': 'terminal',
-                      'description': None, 'schedulable': False, 'parameters': [
+                      'description': None, 'schedulable': False,
+                      'summary': None, 'hasHelp': False, 'sections': [], 'foldOnExecute': True,
+                      'preloadCollapsed': False, 'parameters': [
                      _text1(),
                      _list1(),
                      _file1(),
@@ -326,6 +328,11 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
             self.assertIsNone(self.socket.close_reason)
 
 
+def _presentation_defaults():
+    return {'label': None, 'hint': None, 'placeholder': None, 'helpAnchor': None, 'section': None,
+            'visibleIf': None}
+
+
 def _text1():
     return {'name': 'text 1', 'description': None, 'withoutValue': False, 'required': True, 'default': None,
             'type': 'text', 'min': None, 'max': None, 'max_length': None, 'values': None, 'secure': False,
@@ -333,7 +340,8 @@ def _text1():
             'requiredParameters': [],
             'regex': None,
             'copyFrom': None,
-            'ui': {'separatorBefore': None, 'widthWeight': None}}
+            **_presentation_defaults(),
+            'ui': {'style': None, 'separatorBefore': None, 'widthWeight': None}}
 
 
 def _list1():
@@ -343,7 +351,8 @@ def _list1():
             'requiredParameters': [],
             'regex': None,
             'copyFrom': None,
-            'ui': {'separatorBefore': None, 'widthWeight': None}}
+            **_presentation_defaults(),
+            'ui': {'style': None, 'separatorBefore': None, 'widthWeight': None}}
 
 
 def _file1():
@@ -353,7 +362,8 @@ def _file1():
             'requiredParameters': [],
             'regex': None,
             'copyFrom': None,
-            'ui': {
+            **_presentation_defaults(),
+            'ui': {'style': None,
                 'separatorBefore': {
                     'type': 'line',
                     'title': 'Some title'
@@ -369,7 +379,8 @@ def _list2(list2_values):
             'requiredParameters': ['file 1'],
             'regex': None,
             'copyFrom': None,
-            'ui': {'separatorBefore': None, 'widthWeight': None}}
+            **_presentation_defaults(),
+            'ui': {'style': None, 'separatorBefore': None, 'widthWeight': None}}
 
 
 def _included_text2():
@@ -379,5 +390,6 @@ def _included_text2():
             'requiredParameters': [],
             'regex': None,
             'copyFrom': None,
-            'ui': {'separatorBefore': None, 'widthWeight': None}
+            **_presentation_defaults(),
+            'ui': {'style': None, 'separatorBefore': None, 'widthWeight': None}
             }
