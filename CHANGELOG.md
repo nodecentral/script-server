@@ -4,6 +4,29 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.4.0 — 2026-12-14
+
+- **Script Server Overview.** The Script Server category now starts with an overview page that
+  shows as soon as you open it. Status has a tile per area (secrets, notifications, storage,
+  scripts, dependencies, settings). Each step is marked Done, Next or Needs attention, links to
+  what fixes it, and the next actions are listed on top. It also shows which scripts ran in the
+  last 30 days, how often and which failed, plus a short help tab.
+- **A guide for the whole category.** Press **Guide** on the overview for a picture of how the
+  Script Server tools fit together, first steps for a new install, and a tab per group.
+- **Tools sorted by job.** The single Tools group is now Tools · Secrets, Tools · Notifications,
+  Tools · Storage, Tools · Scripts and Tools · Dependencies, matching the overview's tiles.
+- **No Execute needed to see a result.** Secrets Viewer, Secret Ingredients Check, MOTD, View
+  Capabilities and Lua Version Check show their result as soon as they open. Disk Usage shows
+  the folder check and free space, and Backup lists the backups you already have. Execute
+  still refreshes, or runs with other choices.
+- **MOTD** shows the container's vital signs and checks every script's files, guide included.
+- **Updates reach runners you haven't changed.** Until now a newer runner or script from the
+  image never replaced the one already installed. Now it does, but only while yours is exactly
+  as an earlier image left it. Anything you edited is kept, and the log says where the new
+  version is.
+- Updated scripting guide (SCRIPTING.md 2.34.0): Script Server's own category is the worked
+  example to copy.
+
 ## 3.3.0 — 2026-12-14
 
 - **Forms that grow as you answer.** A script's form can now start with just the first question

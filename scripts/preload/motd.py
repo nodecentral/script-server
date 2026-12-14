@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # Name: preload/motd.py
-# Version: 1.0.0
-# Description: preload_script for conf/runners/motd.json - a standalone
+# Version: 1.0.1
+# Description: NO LONGER USED by MOTD 3.0.0, which is its own banner; still shipped
+#              so an edited older motd.json that points here keeps working.
+#              Was: preload_script for conf/runners/motd.json - a standalone
 #              file under scripts/preload/, matching the base name of the
 #              main script (scripts/motd.py) per CLAUDE.md's "Where the
 #              preload script should live" convention. Shows a live system

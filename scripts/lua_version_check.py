@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # Name: lua_version_check.py
-# Version: 1.0.0
+# Version: 1.1.0
 # Description: Lua Version Check - for every Lua script installed here, says whether it runs on
 #              Script Server 2 (Lua 5.1) and Script Server 3 (Lua 5.4 by default, 5.1 still
-#              there), what to change if not, and which imported repo it came from. Read-only.
+#              there), what to change if not, and which imported repo it came from. Read-only:
+#              the runner uses it as its own banner (--preload), so the result shows on opening.
+#              A run without --preload also saves the counts for the Script Server Overview
+#              (/app/data/script_server/lua_version_check.json).
 #
-# Standalone: python3 lua_version_check.py [--all] [--scripts-dir D] [--runners-dir D] [--state F]
+# Standalone: python3 lua_version_check.py [--all] [--preload] [--scripts-dir D] [--runners-dir D] [--state F]
 
 import argparse
 import json
@@ -164,6 +167,10 @@ def main():
     parser.add_argument('--scripts-dir', default='/app/scripts')
     parser.add_argument('--runners-dir', default='/app/conf/runners')
     parser.add_argument('--state', default='/app/data/gitea_import_state.json')
+    parser.add_argument('--preload', action='store_true',
+                        help='as the banner: change nothing, and say how to list every file')
+    parser.add_argument('--summary', default='/app/data/script_server/lua_version_check.json',
+                        help='where a run (not --preload) saves the counts for the Overview')
     args = parser.parse_args()
     show_all = args.all or os.environ.get('PARAM_SHOW', '') == 'all'
 
@@ -218,7 +225,27 @@ def main():
               f'the v3 container keeps plain-lua scripts on 5.1.{RESET}', flush=True)
     if not show_all and counts['ok']:
         print(f'{GREY}Files with nothing to change are hidden: pick "Every Lua file" to list them.{RESET}', flush=True)
+    if args.preload:
+        print(f'{GREY}Checked as this page opened. Execute checks again and updates the Script Server '
+              f'Overview.{RESET}', flush=True)
+    else:
+        save_summary(args.summary, total, counts)
     return 0
+
+
+def save_summary(path, total, counts):
+    """The counts the Script Server Overview shows. Best effort: a standalone run with no
+    /app/data just skips it."""
+    from datetime import datetime, timezone
+    summary = {'checked_at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'total': total,
+               'ok': counts['ok'], 'check': counts['check'], 'fix': counts['fix']}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w') as f:
+            json.dump(summary, f, indent=2)
+        os.replace(path + '.tmp', path)
+    except OSError:
+        pass
 
 
 if __name__ == '__main__':

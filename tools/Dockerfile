@@ -154,7 +154,7 @@ COPY data/.gitkeep /app/defaults/data/.gitkeep
 # Default look for this fork (indigo, v2.0.0+): user content like the rest of defaults/conf, so
 # seeded only if /app/conf/theme/theme.css is missing - edit or empty it on the NAS to change it.
 COPY samples/themes/indigo/theme.css /app/defaults/conf/theme/theme.css
-COPY tools/PLATFORM_FILES tools/RETIRED_FILES /app/defaults/
+COPY tools/PLATFORM_FILES tools/RETIRED_FILES tools/SHIPPED_VERSIONS /app/defaults/
 
 # Fail the build if the manifest names a file the image doesn't ship (a typo or a rename would
 # otherwise silently stop that file being kept current); merely notify about shared/preload

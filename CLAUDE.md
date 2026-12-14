@@ -1,6 +1,6 @@
 # Script-Server.md — Platform Context
 
-Version: 2.2.0
+Version: 2.3.0
 Last updated: 2026-12-14
 
 ## Platform Overview
@@ -227,10 +227,22 @@ are logged and treated as "user view", so a typo hides nothing.
 **This repo's own runners (v2.1.0):** Import from Gitea, Install Package
 and Secrets Manager → `placement: settings` (Categories, 3.1.0 to 3.2.x, was
 one too, until 3.3.0's Customisation tab replaced it). Everything else → category
-**Script Server** (icon `dns`), in two groups:
-- **Tools:** Secrets Viewer, Secret Ingredients Check, MOTD, Disk Usage,
-  Backup, Send Notification, View Capabilities, Test a Secret and Lua
-  Version Check (3.0.0).
+**Script Server** (icon `dns`). Since 3.4.0 it follows SCRIPTING.md's
+category rules to the letter, as the example sibling repos copy (the
+user's call, 2026-12-14):
+- **Overview:** Script Server Overview, alone in the group, with its
+  guide (`scripts/help/script_server_overview.md`) and itself as its
+  banner. Tiles: Secrets, Notifications, Storage, Scripts, Dependencies,
+  Settings (`scripts/shared/script_server_status.py`).
+- **Tools · Secrets:** Secrets Viewer, Secret Ingredients Check, Test a
+  Secret. **Tools · Notifications:** Send Notification. **Tools ·
+  Storage:** Disk Usage, Backup. **Tools · Scripts:** MOTD, Lua Version
+  Check. **Tools · Dependencies:** View Capabilities. (All were one
+  `Tools` group from 2.1.0 to 3.3.0.)
+- `src/tests/script_server_overview_test.py` fails if the layout drifts:
+  a runner added to the category must go in the Overview's Help tab
+  (`GROUPS` in `script_server_overview.py`) and, if it's a tool, in a
+  group matching a tile, with a banner.
 - **Demo:** Hello World, Progress Demo, Terminal Colors, Confirm Gate,
   Download Image, File Info and Disk Usage Chart.
 - **Form Demos** (3.3.0): Form Demo: Backup, Form Demo: Field Types and
@@ -2191,8 +2203,11 @@ rule.
   keeps its old `theme.css` (fill-if-missing), so copy the block in by hand.
 - **Known gap:** script `html_iframe` output can't see the theme, because an
   iframe is a separate document. These scripts hard-code the old teal:
-  `secrets_viewer.py`, `secret_ingredients_check.py`, `motd.py` and the
-  `import_from_gitea`/`motd`/`notify` preloads. Tracked in `ROADMAP.md`.
+  `secrets_viewer.py`, `secret_ingredients_check.py` and the
+  `import_from_gitea`/`notify` preloads. Tracked in `ROADMAP.md`. Since
+  3.4.0 `script_server_status.page_colours()` reads Customisation's
+  `appearance.json` (including Automatic dark mode), and the Overview and
+  MOTD use it.
 - **Version:** `version.txt` at the repo root, copied into `/app` by the
   Dockerfile. It's read by upstream's existing `tool_utils.get_server_version`
   and served in `GET /conf`. Before this the fork had no `version.txt`, so the
@@ -2778,6 +2793,59 @@ runner was removed, an edited script kept and logged.
 
 **Still needs** the user's check on the NAS (iPad), including adding the
 page to the home screen.
+
+### 2026-12-14 — v3.4.0: Script Server category as the worked example; runner updates reach installs
+
+The user asked for this repo's own category to follow SCRIPTING.md 2.33.0
+(Overview first, a visual guide, banners for key scripts, read-only
+scripts showing their result on opening) and to be the example other
+repos refer to. Layout under "This repo's own runners" above.
+
+**Scripts and runners:**
+- New: `scripts/script_server_overview.py` + runner (no fields, its own
+  `html_iframe` banner, `help`), `scripts/shared/script_server_status.py`
+  (tiles, `runner_file_check`, `run_history` from the execution logs'
+  headers, `page_colours`; `SCRIPT_SERVER_APP_ROOT` relocates `/app` for
+  tests), `scripts/preload/backup.py`, `scripts/help/script_server_overview.md`
+  and `script_server_overview/flow.png` (drawn from `flow.html` beside it).
+- MOTD 3.0.0: stats plus runner check (now banner and guide files too,
+  and `python3 /app/...` banner commands resolved), its own banner.
+  `preload/motd.py` is unused but still shipped.
+- Lua Version Check 1.1.0: `--preload`; a run without it saves
+  `/app/data/script_server/lua_version_check.json` for the Overview.
+- Disk Usage 1.4.0: `--mounts-only` for its banner (the tree walks
+  every file).
+- Secrets Viewer, Secret Ingredients Check and View Capabilities: their
+  own script as the banner. All Tools runners regrouped, `_version` and
+  script `Version:` bumped together.
+
+**Runner updates now reach existing installs (`tools/SHIPPED_VERSIONS`):**
+until now a changed runner or user-content script never reached an
+existing install (fill-if-missing), so the regrouping would only have
+shown on new ones. `tools/update_shipped_versions.py` writes, for every
+tracked runner and non-platform script, the sha256 of each earlier
+committed version (it refuses a shallow clone). With
+`PLATFORM_REFRESH=true` the entrypoint's `upgrade_unchanged_files`
+replaces an installed copy with the image's only while it is exactly one
+of those versions, and logs an edited one as kept with the image's path.
+**Rule: regenerate it in the same commit as any runner/script change**;
+`ShippedVersions` in the new test fails otherwise (in a full clone).
+Checked through the entrypoint's `APP_ROOT`/`DEFAULTS_DIR` hooks with the
+3.3.0 files installed and `backup.json` edited: 15 files updated, the
+edited one kept and logged, the Overview runner seeded.
+
+**Verified:**
+- `src/tests/script_server_overview_test.py` (19 tests, new).
+- Live server, Playwright at iPad Mini size: the category lists Overview
+  first and the five Tools groups; the Overview opens with its page
+  (headline, Next actions, tiles, data and help tabs) without Execute;
+  its links open the right runner in the top page; the Guide shows the
+  flow picture; MOTD, Secrets Viewer, Secret Ingredients Check, View
+  Capabilities, Lua Version Check and Disk Usage show their result on
+  opening, Backup its kept backups.
+
+**Still needs** the user's check on the NAS, which is the first real test
+of `SHIPPED_VERSIONS` against runners installed by older images.
 
 ## Upstream Sync Status
 

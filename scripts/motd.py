@@ -1,257 +1,153 @@
 #!/usr/bin/env python3
 # Name: motd.py
-# Version: 2.2.0
-# Description: Script Ingredients Check - audits every runner under
-#              conf/runners/, grouped by their "group" field, confirming
-#              each one's script_path and preload_script (if any) actually
-#              exist on disk. Rendered as a themed, collapsible-by-group
-#              HTML table (output_format html_iframe). The preload banner
-#              for this runner lives separately at scripts/preload/motd.py
-#              (system stats - a genuinely different job from this audit,
-#              per CLAUDE.md's preload_script guidance). Run standalone
-#              (./motd.py) or from Script-Server.
+# Version: 3.0.0
+# Description: MOTD - the container's vital signs (uptime, load, memory, disk, folders) and a
+#              check of every runner under conf/runners: does its script, banner (preload)
+#              script and guide exist? Grouped as in the sidebar, groups with a problem open.
+#              Read-only and quick, so the runner uses this same script as its banner: the
+#              result is there as soon as the page opens (3.0.0; before, the banner was a
+#              separate scripts/preload/motd.py with the stats only).
+#
+# Standalone: python3 motd.py > motd.html
 
 import html
-import json
 import os
+import socket
+import sys
 
-RUNNERS_DIR = '/app/conf/runners'
-
-# Script-Server's own root inside this image - a relative working_directory (e.g. "scripts",
-# as opposed to this repo's own convention of always using "/app/scripts") is resolved by
-# Script-Server against this directory, not against whatever cwd this audit script happens to
-# be running from - so the same base must be used here to get an accurate existence check.
-SERVER_ROOT = '/app'
-
-STYLE = """
-<style>
-  body {
-    margin: 0;
-    padding: 20px;
-    background: #eeeeee;
-    color: rgba(0,0,0,0.87);
-    font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
-  }
-  .intro {
-    margin-bottom: 16px;
-    font-size: 0.9rem;
-    color: #555;
-  }
-  details.group {
-    background: #ffffff;
-    border-radius: 4px;
-    box-shadow: 0 4px 5px 0 rgba(0,0,0,0.14), 0 1px 10px 0 rgba(0,0,0,0.12), 0 2px 4px -1px rgba(0,0,0,0.20);
-    margin-bottom: 14px;
-  }
-  details.group summary {
-    cursor: pointer;
-    list-style: none;
-    background: #26a69a;
-    color: white;
-    padding: 10px 16px;
-    font-size: 1rem;
-    font-weight: 500;
-    border-radius: 4px;
-  }
-  details.group[open] summary {
-    border-radius: 4px 4px 0 0;
-  }
-  details.group summary::-webkit-details-marker { display: none; }
-  .table-scroll {
-    overflow-x: auto;
-    border-radius: 0 0 4px 4px;
-  }
-  details.group summary::before {
-    content: '\\25B6';
-    display: inline-block;
-    margin-right: 8px;
-    transition: transform 0.15s;
-  }
-  details.group[open] summary::before {
-    transform: rotate(90deg);
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-  }
-  th, td {
-    text-align: left;
-    padding: 8px 16px;
-    font-size: 0.85rem;
-  }
-  th {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: #757575;
-    border-bottom: 1px solid #ddd;
-  }
-  tbody tr:nth-child(odd) { background: rgba(0,0,0,0.025); }
-  tbody tr:hover { background: rgba(0,0,0,0.04); }
-  td { border-bottom: 1px solid #eee; }
-  .mono { font-family: "Roboto Mono", "Courier New", monospace; font-size: 0.82rem; }
-  .missing { color: #c62828; font-weight: 500; }
-  .na { color: #9e9e9e; }
-  .desc {
-    display: block;
-    max-width: 320px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: #555;
-  }
-  .name-col { white-space: nowrap; }
-</style>
-"""
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shared'))
+import script_server_status as status  # noqa: E402
 
 
-def load_runners():
-    runners = []
-    if not os.path.isdir(RUNNERS_DIR):
-        return runners
-    for filename in sorted(os.listdir(RUNNERS_DIR)):
-        if not filename.endswith('.json'):
-            continue
-        path = os.path.join(RUNNERS_DIR, filename)
-        try:
-            with open(path) as f:
-                config = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            config = None
-        runners.append((filename, config))
-    return runners
+def e(text):
+    return html.escape(str(text))
 
 
-def resolve_main_script(config):
-    script_path = config.get('script_path', '')
-    if not script_path:
-        return '', False
-
-    working_directory = config.get('working_directory', '')
-    if os.path.isabs(script_path):
-        full_path = script_path
-    else:
-        base_dir = working_directory or SERVER_ROOT
-        if not os.path.isabs(base_dir):
-            base_dir = os.path.join(SERVER_ROOT, base_dir)
-        full_path = os.path.join(base_dir, script_path)
-
-    return script_path, os.path.isfile(full_path)
+def uptime():
+    try:
+        with open('/proc/uptime') as f:
+            seconds = int(float(f.read().split()[0]))
+    except (OSError, ValueError):
+        return 'unknown'
+    days, seconds = divmod(seconds, 86400)
+    hours, seconds = divmod(seconds, 3600)
+    return (f'{days}d ' if days else '') + (f'{hours}h ' if hours or days else '') + f'{seconds // 60}m'
 
 
-def resolve_preload(config):
-    preload = config.get('preload_script')
-    if not preload or not preload.get('script'):
-        return None, None
-
-    raw = preload['script'].strip()
-    first_token = raw.split()[0] if raw else ''
-
-    looks_like_file = first_token.startswith('/') or first_token.endswith(('.sh', '.py', '.lua'))
-    if not looks_like_file:
-        return '(inline command)', None
-
-    full_path = first_token if os.path.isabs(first_token) else os.path.join(SERVER_ROOT, first_token)
-    return os.path.basename(first_token), os.path.isfile(full_path)
+def load_average():
+    try:
+        return ', '.join(f'{x:.2f}' for x in os.getloadavg())
+    except OSError:
+        return 'unknown'
 
 
-def build_report():
-    groups = {}
-    for filename, config in load_runners():
-        if config is None:
-            groups.setdefault('(invalid JSON)', []).append({
-                'name': filename, 'description': 'Failed to parse this runner file',
-                'runner_file': filename, 'script_file': '', 'script_exists': False,
-                'preload_file': None, 'preload_exists': None,
-            })
-            continue
-
-        # Same place the script shows up in the UI (v2.0.0): a Settings tab, or Category > Group
-        if str(config.get('placement') or '').lower() == 'settings':
-            group = 'Settings (admin)'
-        else:
-            group = ' \u203a '.join(part for part in (config.get('category'), config.get('group')) if part) \
-                or 'Uncategorised'
-        script_file, script_exists = resolve_main_script(config)
-        preload_file, preload_exists = resolve_preload(config)
-
-        groups.setdefault(group, []).append({
-            'name': config.get('name', filename),
-            'description': config.get('description', ''),
-            'runner_file': filename,
-            'script_file': script_file,
-            'script_exists': script_exists,
-            'preload_file': preload_file,
-            'preload_exists': preload_exists,
-        })
-
-    return groups
+def memory():
+    try:
+        info = {}
+        with open('/proc/meminfo') as f:
+            for line in f:
+                key, _, rest = line.partition(':')
+                info[key] = int(rest.split()[0]) * 1024
+    except (OSError, ValueError, IndexError):
+        return 'unknown'
+    total, available = info.get('MemTotal', 0), info.get('MemAvailable', 0)
+    used = max(total - available, 0)
+    return f'{status.size_text(used)} of {status.size_text(total)} ({used / total * 100:.0f}%)' if total else 'unknown'
 
 
-def file_cell(filename, exists):
-    if not filename:
-        return '<span class="na">&mdash;</span>'
-    escaped = html.escape(filename)
+def disk():
+    try:
+        usage = os.statvfs(status.app_path('data'))
+    except OSError:
+        return 'unknown', None
+    total, free = usage.f_frsize * usage.f_blocks, usage.f_frsize * usage.f_bavail
+    return f'{status.size_text(free)} free of {status.size_text(total)}', total and free / total
+
+
+def file_cell(label, exists):
     if exists is None:
-        return f'<span class="mono na">{escaped}</span>'
+        return f'<span class="mono na">{e(label)}</span>'
     if exists:
-        return f'<span class="mono">{escaped}</span>'
-    return f'<span class="mono missing">{escaped} (missing!)</span>'
+        return f'<span class="mono">{e(label)}</span>'
+    return f'<span class="mono missing">{e(label)} (missing)</span>'
 
 
-def render_group_table(entries):
+def runner_rows(entries):
     rows = []
-    for entry in sorted(entries, key=lambda e: e['name'].lower()):
-        description = entry['description']
-        rows.append(
-            '<tr>'
-            f'<td class="name-col">{html.escape(entry["name"])}</td>'
-            f'<td><span class="desc" title="{html.escape(description)}">{html.escape(description)}</span></td>'
-            f'<td class="mono">{html.escape(entry["runner_file"])}</td>'
-            f'<td>{file_cell(entry["script_file"], entry["script_exists"])}</td>'
-            f'<td>{file_cell(entry["preload_file"], entry["preload_exists"])}</td>'
-            '</tr>'
-        )
-
-    headers = ['Runner', 'Description', 'Runner File', 'Script File', 'Preload File']
-    header_html = ''.join(f'<th>{h}</th>' for h in headers)
-    return (
-        '<div class="table-scroll"><table><thead><tr>'
-        f'{header_html}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-    )
-
-
-def render_html(groups):
-    total_runners = sum(len(entries) for entries in groups.values())
-    total_missing = sum(
-        1 for entries in groups.values() for e in entries
-        if e['script_exists'] is False or e['preload_exists'] is False
-    )
-
-    parts = [STYLE]
-    summary_line = f'{total_runners} runner(s) across {len(groups)} group(s).'
-    if total_missing:
-        summary_line += f' <span class="missing">{total_missing} missing file(s) found.</span>'
-    else:
-        summary_line += ' All script/preload files present.'
-    parts.append(f'<div class="intro">Script Ingredients Check - {summary_line}</div>')
-
-    for group_name in sorted(groups.keys()):
-        entries = groups[group_name]
-        parts.append(
-            f'<details class="group" open>'
-            f'<summary>{html.escape(group_name)} ({len(entries)})</summary>'
-            f'{render_group_table(entries)}'
-            f'</details>'
-        )
-
-    return '\n'.join(parts)
+    for entry in sorted(entries, key=lambda x: x['name'].lower()):
+        files = {kind: (label, exists) for kind, label, exists in entry['files']}
+        cells = ''.join(f'<td>{file_cell(*files[kind]) if kind in files else "<span class=na>-</span>"}</td>'
+                        for kind in ('script', 'preload', 'guide'))
+        if entry['where'] == '(invalid JSON)':
+            cells = '<td colspan="3" class="missing">Not valid JSON, so it isn\'t listed in the sidebar.</td>'
+        rows.append(f'<tr><td><b>{e(entry["name"])}</b><div class="mono na">{e(entry["runner_file"])}</div></td>'
+                    f'{cells}</tr>')
+    return ''.join(rows)
 
 
 def main():
-    groups = build_report()
-    print(render_html(groups))
+    entries = status.runner_file_check()
+    broken = [x for x in entries if not x['ok']]
+    by_place = {}
+    for entry in entries:
+        by_place.setdefault(entry['where'], []).append(entry)
+
+    disk_text, free_share = disk()
+    mounts = status.storage_tile().steps[0]
+    vitals = [
+        ('Host', socket.gethostname(), None),
+        ('Up', uptime(), None),
+        ('Load', load_average(), None),
+        ('Memory', memory(), None),
+        ('Disk (/app/data)', disk_text, free_share is not None and free_share < status.FREE_SPACE_MIN_SHARE),
+        ('Folders', mounts.title, mounts.state != status.DONE),
+        ('Runners', f'{len(entries)}, ' + (f'{len(broken)} with a problem' if broken else 'all files present'),
+         bool(broken)),
+    ]
+    vitals_html = ''.join(f'<div class="vital{" bad" if bad else ""}"><span>{e(k)}</span><b>{e(v)}</b></div>'
+                          for k, v, bad in vitals)
+
+    groups = []
+    for place in sorted(by_place, key=lambda p: (p == 'Uncategorised', p.lower())):
+        items = by_place[place]
+        problems = sum(1 for x in items if not x['ok'])
+        badge = f' <span class="missing">· {problems} with a problem</span>' if problems else ''
+        groups.append(f'<details{" open" if problems else ""}><summary>{e(place)} ({len(items)}){badge}</summary>'
+                      '<div class="scroll"><table><thead><tr><th>Runner</th><th>Script</th><th>Banner</th>'
+                      f'<th>Guide</th></tr></thead><tbody>{runner_rows(items)}</tbody></table></div></details>')
+
+    primary, dark, light, mode = status.page_colours()
+    dark_css = ('body{background:#1e1e1e;color:#e6e6e6} details,.vital{background:#2a2a2a;border-color:#3a3a3a}'
+                'td,th{border-color:#3a3a3a} .na,.vital span,.intro{color:#aaa}')
+    if mode == 'auto':
+        dark_css = '@media (prefers-color-scheme: dark){' + dark_css + '}'
+    elif mode != 'dark':
+        dark_css = ''
+    print(f'''<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+  body {{ margin:0; padding:12px; font:15px/1.4 Roboto,"Helvetica Neue",Arial,sans-serif; color:rgba(0,0,0,.87); }}
+  .vitals {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; margin-bottom:12px; }}
+  .vital {{ border:1px solid #e0e0e0; border-top:3px solid {primary}; border-radius:6px; padding:8px 10px; }}
+  .vital span {{ display:block; font-size:.8rem; color:#666; }}
+  .vital.bad {{ border-top-color:#e53935; }} .vital.bad b {{ color:#c62828; }}
+  .intro {{ color:#555; margin:4px 0 10px; }}
+  details {{ border:1px solid #e0e0e0; border-radius:6px; margin-bottom:8px; }}
+  summary {{ cursor:pointer; padding:9px 12px; font-weight:500; background:{light}; color:{dark};
+            border-radius:6px; }}
+  .scroll {{ overflow-x:auto; }}
+  table {{ border-collapse:collapse; width:100%; }}
+  th, td {{ text-align:left; padding:6px 12px; border-bottom:1px solid #eee; font-size:.88rem; vertical-align:top; }}
+  th {{ font-size:.72rem; text-transform:uppercase; color:#777; }}
+  .mono {{ font-family:"Roboto Mono",Menlo,monospace; font-size:.8rem; }}
+  .na {{ color:#9e9e9e; }} .missing {{ color:#c62828; font-weight:500; }}
+  {dark_css}
+</style></head><body>
+<div class="vitals">{vitals_html}</div>
+<p class="intro">Every runner, as the sidebar groups them: its script, its banner script and its guide.
+A missing file means that runner fails to open or run. Groups with a problem are open.</p>
+{"".join(groups)}
+</body></html>''', flush=True)
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

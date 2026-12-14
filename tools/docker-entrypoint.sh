@@ -22,6 +22,11 @@
 # Nothing is ever deleted, except a file listed in /app/defaults/RETIRED_FILES whose content is
 # still exactly what an earlier image shipped (so a retired runner doesn't linger as a tab).
 #
+# User content is updated in one case only (3.4.0): a runner or script listed in
+# /app/defaults/SHIPPED_VERSIONS whose installed copy is still exactly a version an earlier image
+# shipped - nobody changed it here - is replaced with the image's newer copy. An edited copy is
+# kept, and the log says where the image's version is.
+#
 # Environment (all optional):
 #   PUID / PGID              run the app as this uid/gid instead of root, and own everything this
 #                            script creates as them (PGID defaults to PUID). Unset = root, the
@@ -52,6 +57,7 @@ APP_ROOT="${APP_ROOT:-/app}"
 DEFAULTS="${DEFAULTS_DIR:-$APP_ROOT/defaults}"
 MANIFEST="$DEFAULTS/PLATFORM_FILES"
 RETIRED_LIST="$DEFAULTS/RETIRED_FILES"
+SHIPPED_LIST="$DEFAULTS/SHIPPED_VERSIONS"
 
 SEEDED=0        # user-content files newly copied in
 KEPT=0          # user-content files that already existed (left alone)
@@ -59,6 +65,8 @@ INSTALLED=0     # platform files that were missing and have been put in place
 UPDATED=0       # platform files overwritten because their content differed from the image's
 CURRENT=0       # platform files already identical to the image's copy
 RETIRED=0       # retired files removed (unchanged copies of what an earlier image shipped)
+UPGRADED=0      # user-content files replaced because they were an unchanged earlier version
+EDITED=0        # user-content files kept although the image has a newer version (changed here)
 FAILED=0        # things we could not do (logged as WARN, never fatal)
 
 log() { printf '[entrypoint] %s\n' "$*"; }
@@ -273,6 +281,44 @@ retire_files() {
     done < "$RETIRED_LIST"
 }
 
+# User content an earlier image shipped and this one changed (SHIPPED_VERSIONS): replaced only
+# while the installed copy is byte-for-byte one of those earlier versions.
+upgrade_unchanged_files() {
+    [ -f "$SHIPPED_LIST" ] || return 0
+    command -v sha256sum >/dev/null 2>&1 || { warn "no sha256sum - runner/script updates skipped"; return 0; }
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in '' | '#'*) continue ;; esac
+        rel="${line%% *}"
+        hashes=" ${line#* } "
+        if ! safe_relpath "$rel" || ! dst="$(target_for "$rel")"; then
+            warn "ignoring unusable SHIPPED_VERSIONS entry '$rel'"
+            continue
+        fi
+        src="$DEFAULTS/$rel"
+        [ -f "$src" ] && [ -f "$dst" ] && [ ! -L "$dst" ] || continue
+        cmp -s "$src" "$dst" && continue
+
+        sum="$(sha256sum "$dst" 2>/dev/null | cut -d' ' -f1)"
+        case "$hashes" in
+            *" $sum "*)
+                tmp="$(dirname "$dst")/.$(basename "$dst").entrypoint.$$"
+                if cp -p "$src" "$tmp" 2>/dev/null && own "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null; then
+                    log "updated $rel (unchanged here since an earlier image)"
+                    UPGRADED=$((UPGRADED + 1))
+                else
+                    rm -f "$tmp" 2>/dev/null || true
+                    warn "could not update $dst (read-only mount or permissions?)"
+                fi
+                ;;
+            *)
+                log "kept $rel because it was changed here; this image's version is $src"
+                EDITED=$((EDITED + 1))
+                ;;
+        esac
+    done < "$SHIPPED_LIST"
+}
+
 # ---------------------------------------------------------------------------------------------
 # User content: fill-if-missing, per file, no clobbering. (Equivalent to `cp -rn`, but done per
 # file so each seeded file can be logged and so a future coreutils change to how `cp -n` reports
@@ -334,6 +380,7 @@ case "${PLATFORM_REFRESH:-true}" in
     true)
         refresh_platform_files
         retire_files
+        upgrade_unchanged_files
         ;;
     conf)
         log "PLATFORM_REFRESH=conf - refreshing conf/ platform files only, shared scripts left alone"
@@ -356,7 +403,7 @@ case "${SEED_DEFAULTS:-true}" in
     *) log "SEED_DEFAULTS=false - user content not seeded" ;;
 esac
 
-log "summary: seeded $SEEDED new file(s), left $KEPT existing file(s) alone; platform files: $INSTALLED installed, $UPDATED updated, $CURRENT already current; retired files removed: $RETIRED"
+log "summary: seeded $SEEDED new file(s), left $KEPT existing file(s) alone; platform files: $INSTALLED installed, $UPDATED updated, $CURRENT already current; retired files removed: $RETIRED; runners/scripts updated: $UPGRADED, kept because changed here: $EDITED"
 
 # ---------------------------------------------------------------------------------------------
 # Execute bit on scripts. A ZIP download doesn't preserve it and Script-Server silently greys

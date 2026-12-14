@@ -1,10 +1,14 @@
 {
-  "_version": "1.2.0",
+  "_version": "1.3.0",
   "name": "View Capabilities",
   "category": "Script Server",
-  "group": "Tools",
-  "description": "Shows what's baked into the image, what's available to install, and what's been installed at runtime this session.",
+  "group": "Tools · Dependencies",
+  "description": "What's built into the image, what's available to install, and what's been installed at runtime. Shown as soon as the page opens; Execute checks again.",
   "script_path": "view_capabilities.py",
   "working_directory": "/app/scripts",
-  "output_format": "html"
+  "output_format": "html",
+  "preload_script": {
+    "script": "python3 /app/scripts/view_capabilities.py",
+    "output_format": "html"
+  }
 }

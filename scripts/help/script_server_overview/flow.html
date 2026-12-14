@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- Source of flow.png (the Script Server Overview guide). Redraw after changing a group:
+     open this file in a browser and screenshot #d, or run the Playwright line in
+     scripts/help/script_server_overview.md's last tab. -->
+<html><head><meta charset="utf-8"><style>
+  body { margin:0; font:15px -apple-system,"Segoe UI",Roboto,sans-serif; background:#fff; color:#212121; }
+  #d { display:inline-block; padding:20px 24px; }
+  .steps { display:grid; grid-template-columns:300px 300px; gap:14px; }
+  .step { border-radius:10px; background:#F5F6FB; padding:10px; }
+  .step h3 { margin:0 0 2px; font-size:15px; color:#283593; }
+  .step p { margin:0 0 8px; font-size:12.5px; color:#555; }
+  .arrow { align-self:center; color:#9FA8DA; font-size:26px; }
+  .box { border:1.5px solid #3F51B5; background:#fff; border-radius:7px; padding:5px 8px; margin-top:6px; font-size:13px; }
+  .box small { display:block; color:#5C6BC0; font-size:11.5px; }
+  .box.settings { border-style:dashed; }
+  .box.other { border-color:#9E9E9E; } .box.other small { color:#757575; }
+  .overview { width:614px; margin-top:14px; border-radius:10px; background:#3F51B5; color:#fff; padding:10px 14px; }
+  .overview b { font-size:15px; }
+  .overview span { display:block; font-size:12.5px; opacity:.9; margin-top:2px; }
+  .loop { width:614px; text-align:center; color:#7986CB; font-size:13px; margin-top:4px; }
+  .key { margin-top:10px; font-size:12px; color:#666; display:flex; flex-wrap:wrap; gap:6px 16px; width:614px; }
+  .key i { display:inline-block; width:18px; height:11px; border:1.5px solid #3F51B5; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  .key i.d { border-style:dashed; }
+</style></head><body><div id="d">
+  <div class="steps">
+    <div class="step"><h3>1 · Set up</h3><p>Keys, alerts and folders scripts rely on.</p>
+      <div class="box settings">Secrets Manager<small>Settings</small></div>
+      <div class="box">Secrets Viewer · Test a Secret<small>Tools · Secrets</small></div>
+      <div class="box">Send Notification<small>Tools · Notifications</small></div>
+      <div class="box">Disk Usage<small>Tools · Storage</small></div>
+    </div>
+    <div class="step"><h3>2 · Bring scripts in</h3><p>From Gitea, with what they need.</p>
+      <div class="box settings">Import from Gitea<small>Settings</small></div>
+      <div class="box settings">Install Package<small>Settings</small></div>
+      <div class="box">View Capabilities<small>Tools · Dependencies</small></div>
+    </div>
+    <div class="step"><h3>3 · Check them</h3><p>Every runner has its files, every Lua file runs.</p>
+      <div class="box">MOTD · Lua Version Check<small>Tools · Scripts</small></div>
+      <div class="box">Secret Ingredients Check<small>Tools · Secrets</small></div>
+    </div>
+    <div class="step"><h3>4 · Run and keep safe</h3><p>By hand or on a schedule; back up first.</p>
+      <div class="box other">Your scripts<small>their own categories</small></div>
+      <div class="box settings">Schedules<small>Settings</small></div>
+      <div class="box">Backup<small>Tools · Storage</small></div>
+    </div>
+  </div>
+  <div class="overview"><b>Script Server Overview</b> (group Overview, first in the category)
+    <span>Checks all four steps each time it opens: Done, Next, Needs attention, Not possible yet, Later. Every gap links back to the runner that fixes it.</span></div>
+  <div class="loop">↑ fix what it flags, then open it again ↑</div>
+  <div class="key"><span><i></i>In the sidebar, Script Server category</span><span><i class="d"></i>On the Settings page (the cog, admins)</span><span><i style="border-color:#9E9E9E"></i>Other categories</span></div>
+</div></body></html>

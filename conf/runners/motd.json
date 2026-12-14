@@ -1,14 +1,14 @@
 {
-  "_version": "2.2.0",
+  "_version": "3.0.0",
   "name": "MOTD",
   "category": "Script Server",
-  "group": "Tools",
-  "description": "Script-Server MOTD. The banner (before you click Run) shows live system stats via scripts/preload/motd.py - a genuinely separate file from the main script, per CLAUDE.md's preload_script guidance. Running it performs a Script Ingredients Check: every runner under conf/runners/, grouped and collapsible, confirming its script and preload files actually exist on disk.",
+  "group": "Tools · Scripts",
+  "description": "The container's vital signs (uptime, load, memory, free space, folders) and a check of every runner: does its script, banner script and guide exist? Shown as soon as the page opens; Execute checks again.",
   "script_path": "motd.py",
   "working_directory": "/app/scripts",
   "output_format": "html_iframe",
   "preload_script": {
-    "script": "/app/scripts/preload/motd.py",
-    "output_format": "html"
+    "script": "python3 /app/scripts/motd.py",
+    "output_format": "html_iframe"
   }
 }

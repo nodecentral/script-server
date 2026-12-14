@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: notify.py
-# Version: 1.6.0
+# Version: 1.7.0
 # Description: Send Notification - sends (or tests) a push notification via Pushover, Prowl or
 #              both, with each provider's own options: priority and a link for both; sound,
 #              device, link title, formatting and auto-delete time for Pushover; sender name

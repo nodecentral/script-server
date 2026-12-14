@@ -1,11 +1,15 @@
 {
-  "_version": "1.3.0",
+  "_version": "1.4.0",
   "name": "Disk Usage",
   "category": "Script Server",
-  "group": "Tools",
-  "description": "Confirms conf/scripts/data/logs bind mounts are connected, then shows a tree + df usage for a picked path.",
+  "group": "Tools · Storage",
+  "description": "The banner checks the conf/scripts/data/logs folders are connected and shows free space. Pick a folder and a depth, then Execute, for a tree of what uses the space (slow on a big folder).",
   "script_path": "disk_usage.sh",
   "working_directory": "/app/scripts",
+  "preload_script": {
+    "script": "bash /app/scripts/disk_usage.sh --mounts-only",
+    "output_format": "terminal"
+  },
   "parameters": [
     {
       "name": "mount",

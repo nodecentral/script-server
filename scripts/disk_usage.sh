@@ -1,13 +1,15 @@
 #!/bin/bash
 # Name: disk_usage.sh
-# Version: 1.3.0
+# Version: 1.4.0
 # Description: Confirms the docker-compose bind mounts (conf/scripts/data/logs)
 #              are actually connected, then shows a visual tree + df usage for
 #              a path picked from a dropdown populated live by
 #              scripts/shared/list_mounts.sh (which always lists /app and its
 #              bind-mounted subfolders first, plus whatever real disk mounts
 #              df finds). Run standalone (./disk_usage.sh --mount /app/data)
-#              or from Script-Server.
+#              or from Script-Server. --mounts-only (the runner's banner, 1.4.0)
+#              stops after the folder check and free space: the tree reads every
+#              file under the folder, too slow to run each time the page opens.
 
 set -euo pipefail
 
@@ -20,11 +22,13 @@ log_debug() {
 
 mount_point="${PARAM_MOUNT:-/app}"
 depth="${PARAM_DEPTH:-2}"
+mounts_only=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mount) mount_point="$2"; shift 2 ;;
     --depth) depth="$2"; shift 2 ;;
+    --mounts-only) mounts_only=true; shift ;;
     *) shift ;;
   esac
 done
@@ -55,6 +59,14 @@ else
   printf '  [NOT WRITABLE]   %-8s %s\n' "logs" "/app/logs"
 fi
 echo
+
+if [ "$mounts_only" = "true" ]; then
+  echo "== Free space =="
+  df -h /app/data 2>/dev/null || df -h /app
+  echo
+  echo "Pick a folder and a depth below, then Execute, to see what uses the space."
+  exit 0
+fi
 
 if [ ! -d "$mount_point" ]; then
   echo "Not a directory: $mount_point" >&2

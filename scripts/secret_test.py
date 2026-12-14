@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: secret_test.py
-# Version: 1.0.0
+# Version: 1.1.0
 # Description: Test a Secret - tries a secret from the Secrets Store against its real service and
 #              shows what came back: a reply from an AI model, a live share price, the latest
 #              inflation figure, your Paperless library, your Gitea repos, or a notification on

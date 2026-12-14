@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.33.0
+Version: 2.34.0
 Last updated: 2026-12-14
 
 This is the **focused** convention doc for any Claude session writing
@@ -206,6 +206,21 @@ ss_finance_management's Finance Overview. Reference: health's
 `scripts/health_overview.py`, `preload/health_overview.py` and
 `shared/health_status.py`.
 
+**The worked example to copy is Script Server's own category** (Script
+Server 3.4.0, in `nodecentral/script-server`): it follows every rule in
+this section and in "Which scripts get a preload".
+- `scripts/script_server_overview.py` draws the page.
+- `scripts/shared/script_server_status.py` works out the tiles: one
+  function per tile, each step a state, title, detail and link. Read it
+  for how to check folders, secrets (presence only), backups, run
+  history and a result another tool saved.
+- `scripts/help/script_server_overview.md` is the guide, with its flow
+  picture and the HTML it is drawn from.
+- `src/tests/script_server_overview_test.py` checks the layout itself:
+  the Overview is alone in its group, every `Tools · <area>` group
+  matches a tile, the Help tab lists every runner, and every key script
+  has a banner. Copy those tests too.
+
 One runner, group `Overview` (and nothing else in that group, so it is
 the category's first entry), named `<Category> Overview`,
 `output_format: html_iframe`, with a guide (`help`, item 7) and a preload
@@ -294,7 +309,9 @@ per area, matching the Overview's tile names: `Tools · Statements`,
 `Tools · Prices`. The `·` is U+00B7 with a space each side. Groups
 sort by name after `Overview` (`byGroupOrder`), so these sit together,
 and the Overview can name the group a fix lives in. A category with only one area can use plain
-`Tools`, as Script Server's own category does.
+`Tools`. Script Server's own category has five: `Tools · Secrets`,
+`Tools · Notifications`, `Tools · Storage`, `Tools · Scripts` and
+`Tools · Dependencies`, one per tile of its Overview.
 
 ### Default categories (`conf/categories.json`)
 
@@ -1500,6 +1517,13 @@ opens; the form and Execute stay for a different choice or a refresh.
   result.
 - Catch its own errors and print a readable line (`Can't read
   /app/media/music: share not mounted?`) instead of a traceback.
+
+Examples in Script Server's own category (3.4.0): Secrets Viewer, Secret
+Ingredients Check, MOTD and View Capabilities are their own banner as
+they are. Lua Version Check adds `--preload` (it saves its counts for the
+Overview only on Execute). Disk Usage adds `--mounts-only` to skip its
+slow tree. Backup, which writes a file, has `scripts/preload/backup.py`
+listing the backups already kept instead.
 
 -----
 

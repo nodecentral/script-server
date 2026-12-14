@@ -1,0 +1,17 @@
+{
+  "_version": "1.0.0",
+  "name": "Script Server Overview",
+  "category": "Script Server",
+  "group": "Overview",
+  "summary": "What is set up, what to do next, and what the run history says. Press Guide for how the category fits together.",
+  "description": "The first entry of the Script Server category. Status: one tile per area (Secrets, Notifications, Storage, Scripts, Dependencies, Settings), each step marked Done, Next, Needs attention, Not possible yet or Later, with a link to what fixes it, and the next actions on top. What the data tells us: runs in the last 30 days, the most used and failing scripts, scripts per category. Help: the groups, what to run when, and a glossary. It changes nothing: the page is shown as soon as it opens, and Execute only refreshes it.",
+  "script_path": "script_server_overview.py",
+  "working_directory": "/app/scripts",
+  "output_format": "html_iframe",
+  "requires_terminal": false,
+  "help": "help/script_server_overview.md",
+  "preload_script": {
+    "script": "python3 /app/scripts/script_server_overview.py",
+    "output_format": "html_iframe"
+  }
+}

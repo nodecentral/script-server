@@ -1,12 +1,18 @@
 {
-  "_version": "1.2.1",
+  "_version": "1.3.0",
   "name": "Backup",
   "category": "Script Server",
-  "group": "Tools",
-  "description": "Backs up conf/ and scripts/ (and optionally data/) into a downloadable tarball under /app/data/backups.",
+  "group": "Tools · Storage",
+  "description": "Backs up conf/ and scripts/ (and optionally data/) into a downloadable tarball under /app/data/backups. The banner shows the backups already kept and how old the last one is.",
   "script_path": "backup.sh",
   "working_directory": "/app/scripts",
-  "output_files": ["##any_path#"],
+  "output_files": [
+    "##any_path#"
+  ],
+  "preload_script": {
+    "script": "python3 /app/scripts/preload/backup.py",
+    "output_format": "html"
+  },
   "parameters": [
     {
       "name": "include_data",
