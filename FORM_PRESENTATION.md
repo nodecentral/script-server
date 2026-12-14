@@ -98,6 +98,29 @@ need many fields, another only a few. In practice:
 - Because the cascade depends on the order of the fields, `visible_if` may
   only refer to fields above. Load fails with a clear error otherwise.
 
+### On Execute, the form folds and the output takes over
+
+Today (3.2.1) the form stays fully open, and the output appears below
+Execute, where the banner was. On a long form you have to scroll to find it.
+Proposed:
+
+- **Execute folds the form** into one "Ran with" line: a chip for each
+  value that was sent (secure values show as `••••`, hidden fields aren't
+  listed). The summary line, description and banner fold too. The output
+  panel gets the freed height and scrolls into view.
+- **Tap the line (or Edit the form)** to open the form again with the same
+  values. The output stays below it.
+- **While it runs**, the sticky bar has Stop. The `your input >>` box
+  stays with the output, which is where your attention is.
+- **When it finishes**, the form stays folded, and the bar offers
+  **Run again** (same values) and **Edit**. A validation error never folds
+  the form: it stays open with the faulty field marked.
+- Switching between execution tabs keeps each tab's state: folded for a
+  run, open for a new form.
+- `script-view.vue` already measures the space the form takes
+  (`scriptConfigComponentsHeight`) to size the log panel. Folding shrinks
+  that, so the log grows without new layout code.
+
 ### What "hidden" means for a run
 
 This is the part that needs to be right on the server, not just in the UI:
@@ -187,3 +210,5 @@ to (i)) is judged a visible break. It isn't for a script.
    anything.
 3. **The form grows as you choose.** It starts with the fields needed
    first; see "The form grows as you choose" above.
+4. **Execute folds the form** so the output has the focus; see "On
+   Execute, the form folds" above.
