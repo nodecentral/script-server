@@ -155,6 +155,91 @@ This is the part that needs to be right on the server, not just in the UI:
 - The panel slides over the form from the right, and over the full screen
   on a phone. It never moves the form, and Esc or a tap outside closes it.
 
+## Compatibility: what happens to existing runners
+
+**No runner needs redoing.** Every new field is optional. A runner that
+uses none of them loads, validates and runs exactly as today, with the
+same arguments and `PARAM_` variables. What changes for every runner is
+only how the page looks:
+
+| Change | Affects | Safeguard |
+|---|---|---|
+| Long description folds | every runner | Fold only past ~3 lines (CSS line clamp plus More), never cut at a "first sentence". Markdown lists, links and warnings mid-text would make an automatic sentence cut unreliable. `summary` is the opt-in for a hand-written line. |
+| (i) popover next to fields with a `description` | every runner | Hover tooltip kept (decision 1). |
+| Form folds on Execute | every runner | Tap to reopen; a validation error never folds. Opt out with `"fold_on_execute": false` if a runner needs the form left open. |
+| Execute bar sticks to the bottom | every runner | Same buttons. |
+| Banner folds | only `collapsed: true` | Default stays expanded. |
+
+### Things that would bite if overlooked
+
+1. **The admin config editor drops unknown `ui` keys.**
+   `ParameterConfigForm.vue`'s `updateUiFields()` rebuilds `ui` from
+   scratch (only `width_weight` and `separator_before`). Saving a runner in
+   the admin editor would silently delete `ui.style: "buttons"`. Fix: merge
+   into the existing `ui` object, and give the editor fields for the new
+   keys. Check the same for every other new key before release.
+2. **Hidden means absent, not default.** Today a field with a default
+   always sends it. With `visible_if`, a hidden field sends nothing, so a
+   script that reads `os.environ['PARAM_X']` (no fallback) or relies on
+   argparse `required=True` breaks the first time the field is hidden.
+   Opt-in only, but SCRIPTING.md must say: every field with a `visible_if`
+   is read with a fallback.
+3. **Older servers show every field, including required ones.** v2 and
+   3.2.x ignore `visible_if` but still enforce `required`. A hidden-by-rule
+   required field would then block every run there. Until every install is
+   on 3.3+, sibling repos should either not combine `required` with
+   `visible_if` (the script checks it instead), or keep a sentinel default.
+   Import from Gitea can warn when a runner uses fields newer than the
+   server (a runner `"_min_server": "3.3.0"`, or a check of known keys).
+4. **Stored parameter sets.** Schedules, Parameter History, the Gitea
+   one-tap update's `update_parameters` and API/curl calls may carry values
+   for fields that are now hidden. The server must **drop** them silently
+   (and log it), not reject the run. Otherwise updating a runner breaks an
+   existing schedule.
+5. **What a rule can look at.** A `secure` field can't control
+   visibility (the value can't be compared, the same reason it can't go in a
+   `values.script`). Load refuses it. `no_value` flags compare as
+   `true`/`false`; multiselects match if any pick matches.
+6. **Knock-on rules.** A `${x}` in a values script, `copy_from` or a
+   template default, where `x` is hidden, sees it as empty. That's the
+   existing "returns `[]` while a referenced field is empty" behaviour, so
+   nothing new, but it needs a test.
+7. **`include` files.** "Only refer to fields above" has to hold across
+   included parameter files too; check the merged order, not each file.
+8. **Accessibility.** A field that appears is announced (`aria-live`) and
+   doesn't steal focus; the Guide panel traps focus and closes on Esc.
+9. **Upstream sync.** These are the parts of the UI upstream changes most
+   (`script-parameters-view.vue`, the inputs, `script-view.vue`). Keep the
+   new behaviour in new components (`FieldLabel`, `HelpPanel`,
+   `utils/visibility.js`) and keep edits to upstream files small, so the
+   next patch sync applies.
+10. **Docs for sibling repos.** SCRIPTING.md gets "Presenting the form"
+    (minor version bump), CLAUDE.md a Core Changes entry, and the
+    `N/A (not used for this action)` sentinel becomes "for pre-3.3 servers
+    only".
+
+### Testing on the demo runners
+
+The demo runners have short descriptions and 0–2 plain fields, so as
+they are they test **"nothing changed"**:
+- Hello World, Progress Demo, Download Image and File Info (required
+  `server_file`) must run with identical `PARAM_` and args before and
+  after. That's a byte-for-byte comparison of the environment and argv,
+  with an automated test for each.
+- Terminal Colors, Confirm Gate and Disk Usage Chart have no fields:
+  check the fold-on-Execute and the stdin input box (Confirm Gate's
+  prompt) with an empty form.
+
+They don't exercise the new features, so add one runner:
+- **Form Demo** (Script Server › Demo, new): the Backup example from the
+  canvas as a real runner. Its script only prints what it received
+  (`PARAM_` and argv) and changes nothing. It uses every new field:
+  `summary`, `help` with a picture, sections, `visible_if` chains, buttons,
+  a hidden required field and a secure field. It's the test bed and the
+  example SCRIPTING.md points to.
+- Then Hello World gets `label`/`hint` only, to show the smallest opt-in,
+  and Secrets Manager is the first real conversion.
+
 ## How it would be built
 
 **Backend (Python)**
