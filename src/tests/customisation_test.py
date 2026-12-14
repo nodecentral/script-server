@@ -36,7 +36,7 @@ class ThemeCssTest(unittest.TestCase):
 
     def test_every_preset_generates(self):
         for preset in customisation.PRESET_IDS:
-            for mode in ('light', 'dark'):
+            for mode in ('light', 'dark', 'auto'):
                 css = generate_theme_css({'colour': preset, 'mode': mode})
                 self.assertIn('--primary-color:', css)
 
@@ -52,6 +52,28 @@ class ThemeCssTest(unittest.TestCase):
         css = generate_theme_css({'mode': 'dark'})
         self.assertIn('--background-color: #242424;', css)
         self.assertNotIn('text_color_yellow', css)
+
+    def test_auto_mode_has_both_palettes(self):
+        css = generate_theme_css({'mode': 'auto'})
+        media = css.index('@media (prefers-color-scheme: dark)')
+        light_part, dark_part = css[:media], css[media:]
+
+        self.assertIn('--primary-color: #3F51B5;', light_part)
+        self.assertNotIn('--background-color: #242424;', light_part)
+        self.assertIn('color-scheme: light dark;', light_part)
+        self.assertIn('--background-color: #242424;', dark_part)
+        self.assertIn('color-scheme: dark;', dark_part)
+        self.assertIn('automatic light/dark mode', css)
+
+    def test_auto_mode_light_terminal_colours_only_when_light(self):
+        css = generate_theme_css({'mode': 'auto'})
+        light_only = css.index('@media not all and (prefers-color-scheme: dark)')
+        self.assertLess(light_only, css.index('text_color_yellow'))
+        self.assertEqual(css.count('{'), css.count('}'))
+
+    def test_light_and_dark_set_color_scheme(self):
+        self.assertIn('color-scheme: light;', generate_theme_css({'mode': 'light'}))
+        self.assertIn('color-scheme: dark;', generate_theme_css({'mode': 'dark'}))
 
     def test_custom_colour(self):
         css = generate_theme_css({'colour': 'custom', 'custom_colour': '#00aa55'})

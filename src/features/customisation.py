@@ -149,10 +149,14 @@ def palette(settings):
     return PRESETS[0][2:]
 
 
-def generate_theme_css(settings) -> str:
-    settings = validate_settings(settings)
+MODES = ('light', 'dark', 'auto')
+
+MODE_TITLES = {'light': 'light mode', 'dark': 'dark mode', 'auto': 'automatic light/dark mode'}
+
+
+def _mode_variables(settings, dark_mode):
+    """The CSS variables for one mode: (name, value) pairs."""
     primary, dark, light = palette(settings)
-    dark_mode = settings['mode'] == 'dark'
 
     if dark_mode:
         # lighter shades read better on a dark page
@@ -218,26 +222,57 @@ def generate_theme_css(settings) -> str:
         ('--script-header-background', header),
         ('--login-header-background', login),
     ]
+    return variables
+
+
+def _root_block(variables, color_scheme, indent=''):
+    """html:root { ... }. color-scheme also makes the browser's own parts (scrollbars, date
+    pickers, plain selects) light or dark to match."""
+    lines = [indent + 'html:root {', indent + '    color-scheme: %s;' % color_scheme]
+    lines += [indent + '    %s: %s;' % (name, value) for name, value in variables]
+    lines.append(indent + '}')
+    return '\n'.join(lines) + '\n'
+
+
+def _indent(css, indent):
+    return ''.join((indent + line if line.strip() else line) for line in css.splitlines(True))
+
+
+def generate_theme_css(settings) -> str:
+    """theme.css for these settings. 'auto' holds both palettes: the light one as the base and the
+    dark one inside @media (prefers-color-scheme: dark), so each device follows its own setting and
+    switches the moment it changes (an iPad's Control Centre, or its sunset schedule)."""
+    settings = validate_settings(settings)
+    mode = settings['mode']
 
     title = 'custom colour ' + settings['custom_colour'].upper() if settings['colour'] == 'custom' \
         else dict((p[0], p[1]) for p in PRESETS)[settings['colour']]
 
-    lines = [
+    css = '\n'.join([
         '/*',
         ' * ' + GENERATED_MARKER + ' (Settings > Customisation): ' + title + ', '
-        + settings['mode'] + ' mode, ' + settings['banner'] + ' title banner.',
+        + MODE_TITLES[mode] + ', ' + settings['banner'] + ' title banner.',
         ' * The choices are in appearance.json next to this file. Saving there again replaces this file',
         ' * (the previous one is kept as theme.css.bak). Edit by hand if you like: the tab then shows it as',
         ' * hand-edited. Every variable is defined in web-src/src/assets/css/shared.css.',
         ' */',
-        'html:root {',
-    ]
-    lines += ['    %s: %s;' % (name, value) for name, value in variables]
-    lines.append('}')
-    css = '\n'.join(lines) + '\n'
-    if not dark_mode:
-        css += '\n/* Terminal output colours readable on the light grey output panel (see SCRIPTING.md). */' \
-               + LIGHT_TERMINAL_CSS
+    ]) + '\n'
+
+    terminal_comment = '\n/* Terminal output colours readable on the light grey output panel (see SCRIPTING.md). */'
+
+    if mode == 'light':
+        css += _root_block(_mode_variables(settings, False), 'light')
+        css += terminal_comment + LIGHT_TERMINAL_CSS
+    elif mode == 'dark':
+        css += _root_block(_mode_variables(settings, True), 'dark')
+    else:
+        css += _root_block(_mode_variables(settings, False), 'light dark')
+        css += '\n/* The device is set to dark: the dark palette (same specificity, later, so it wins). */\n'
+        css += '@media (prefers-color-scheme: dark) {\n'
+        css += _root_block(_mode_variables(settings, True), 'dark', '    ')
+        css += '}\n'
+        css += terminal_comment[:-3] + ' Light only: the dark panel has its own. */\n'
+        css += '@media not all and (prefers-color-scheme: dark) {' + _indent(LIGHT_TERMINAL_CSS, '    ') + '}\n'
     return css
 
 
@@ -261,8 +296,8 @@ def validate_settings(incoming) -> dict:
     if settings['colour'] not in PRESET_IDS + ['custom']:
         raise InvalidCustomisationException('Unknown colour "%s"' % settings['colour'])
     settings['custom_colour'] = _colour(settings['custom_colour'], 'Custom colour')
-    if settings['mode'] not in ('light', 'dark'):
-        raise InvalidCustomisationException('Mode should be light or dark')
+    if settings['mode'] not in MODES:
+        raise InvalidCustomisationException('Mode should be light, dark or auto')
     if settings['banner'] not in ('gradient', 'plain'):
         raise InvalidCustomisationException('Title banner should be gradient or plain')
 

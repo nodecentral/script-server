@@ -25,8 +25,9 @@ the sidebar. Newest first.
   runs next. Edit any schedule (its timing and the values it runs with), run it now, pause and
   resume it, or delete it.
 - **New Settings tab: Customisation.**
-  - **Colours:** pick a colour (or any colour you like), light or dark mode, and a gradient or
-    plain title banner. The page changes as you pick; nothing is saved until you press Save.
+  - **Colours:** pick a colour (or any colour you like), light, dark or **automatic** mode, and
+    a gradient or plain title banner. Automatic follows each device's own Light/Dark setting
+    and switches with it straight away, so the iPad goes dark when it does. The page changes as you pick; nothing is saved until you press Save.
   - **Home screen and bookmark icon:** choose the icon, its colours and the name used when you
     add Script Server to the iPad home screen or bookmark it, and whether it opens like an app.
   - **Categories:** every sidebar category with its icon. Tap an icon to pick a new one from all

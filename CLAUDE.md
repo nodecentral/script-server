@@ -2700,8 +2700,18 @@ a canvas and a picker no runner form can give.
 **Customisation:**
 - `src/features/customisation.py` (new): `AppearanceService` keeps
   `conf/theme/appearance.json` and generates `theme.css` from it
-  (`generate_theme_css`: presets or any colour, light/dark, gradient or
-  plain banner; light mode keeps the terminal colour block). The file starts
+  (`generate_theme_css`: presets or any colour, light/dark/auto, gradient
+  or plain banner; light mode keeps the terminal colour block). **Auto**
+  (the user's request, to follow the iPad) writes the light palette as the
+  base and the dark one in `@media (prefers-color-scheme: dark)` (same
+  `html:root` specificity, later, so it wins), and the light terminal
+  colours in `@media not all and (prefers-color-scheme: dark)`. Every mode
+  sets `color-scheme`, so the browser's own scrollbars and pickers match.
+  No JavaScript: a device switches the moment its setting changes. Checked
+  with Playwright's `emulateMedia`: `--background-color` went `#fff` →
+  `#242424` → `#fff` without a reload, on the admin and script pages. The
+  manifest's `background_color` stays white for auto (a manifest can't
+  follow the device). The file starts
   with a marker comment, so a hand-edited file is detected and warned
   about; a save keeps `theme.css.bak`. The preview (`POST
   /admin/customisation/theme`) returns the CSS without saving, and the page

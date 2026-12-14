@@ -33,6 +33,9 @@
     <div class="customisation-row">
       <span class="customisation-label">Mode</span>
       <div class="choice-buttons" role="radiogroup" aria-label="Mode">
+        <button :class="{selected: draft.mode === 'auto'}" type="button" @click="set('mode', 'auto')">
+          <i class="material-icons">brightness_auto</i>Automatic
+        </button>
         <button :class="{selected: draft.mode === 'light'}" type="button" @click="set('mode', 'light')">
           <i class="material-icons">wb_sunny</i>Light
         </button>
@@ -40,6 +43,11 @@
           <i class="material-icons">brightness_3</i>Dark
         </button>
       </div>
+      <span v-if="draft.mode === 'auto'" class="mode-note">
+        Follows each device's own Light/Dark setting, and switches when it does (on an iPad: Settings ›
+        Display &amp; Brightness, or Control Centre). This device is in <b>{{ deviceDark ? 'Dark' : 'Light' }}</b>
+        mode now.
+      </span>
     </div>
 
     <div class="customisation-row">
@@ -114,7 +122,8 @@ export default {
       saving: false,
       message: null,
       error: null,
-      previewTimer: null
+      previewTimer: null,
+      deviceDark: false
     };
   },
 
@@ -130,8 +139,28 @@ export default {
     }
   },
 
+  mounted() {
+    if (window.matchMedia) {
+      this.darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      this.deviceDark = this.darkQuery.matches;
+      this.onSchemeChange = event => this.deviceDark = event.matches;
+      if (this.darkQuery.addEventListener) {
+        this.darkQuery.addEventListener('change', this.onSchemeChange);
+      } else if (this.darkQuery.addListener) {
+        this.darkQuery.addListener(this.onSchemeChange);  // Safari before 14
+      }
+    }
+  },
+
   beforeDestroy() {
     this.removePreview();
+    if (this.darkQuery) {
+      if (this.darkQuery.removeEventListener) {
+        this.darkQuery.removeEventListener('change', this.onSchemeChange);
+      } else if (this.darkQuery.removeListener) {
+        this.darkQuery.removeListener(this.onSchemeChange);
+      }
+    }
   },
 
   methods: {
@@ -212,6 +241,12 @@ export default {
 </script>
 
 <style scoped>
+.mode-note {
+  flex: 1 1 100%;
+  color: var(--font-color-medium);
+  font-size: 0.9em;
+}
+
 .colour-swatches {
   display: flex;
   flex-wrap: wrap;

@@ -702,9 +702,8 @@ change is in this repo:
    order, edit, run now, pause, delete). Still to verify on the NAS: dynamic dropdowns
    re-resolving at scheduled run time, and documenting the workflow.
 
-3. **System-following theme** — *Core change, small*. 3.3.0's Settings › Customisation has a
-   manual Light/Dark choice (it writes `conf/theme/theme.css`). Still open: an "Automatic"
-   choice that wraps the dark block in `@media (prefers-color-scheme: dark)`.
+3. ~~**System-following theme**~~ — done in 3.3.0: Settings › Customisation › Mode ›
+   Automatic (`@media (prefers-color-scheme: dark)` in the generated `theme.css`).
 
 4. **Hook Secret Ingredients Check into Import from Gitea's apply step** — *Admin script edit*.
    Lower priority now than when this was written: the per-script preload pattern (see Done below
