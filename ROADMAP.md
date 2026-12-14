@@ -683,7 +683,7 @@ change is in this repo:
 
 ## Planned
 
-0. **Form presentation (next version, 3.3.0)**: *Core (frontend + backend)*. Summary line with
+0. **Form presentation (3.3.0, built 2026-12-14; awaiting the NAS check)**: *Core (frontend + backend)*. Summary line with
    More, a collapsible banner, real labels and hints, an (i) popover instead of the hover-only
    tooltip, sections with a folded Advanced, `visible_if` (hidden fields are not sent, not
    validated, and their dropdown scripts don't run, enforced server-side too), button-style short

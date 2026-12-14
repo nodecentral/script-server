@@ -1,6 +1,11 @@
 # Form Presentation: design proposal (next version)
 
-Status: **proposal, nothing built yet** (2026-12-14; decisions 2026-12-14). Mockups are on the
+Status: **built in 3.3.0** (2026-12-14). What was built, file by file, is CLAUDE.md's Core
+Changes entry for 3.3.0; the rules for runner authors are SCRIPTING.md's "Presenting the form".
+This file is kept as the design record. Where it differs from the build: the evaluator is
+`visibility.evaluate()`, not `is_visible()`, and only dropdown scripts that use `${...}` wait
+while their field is hidden (one with no `${...}` still runs when the form loads), and a folded
+banner shows its first line of text (a `<summary>` isn't looked for). Mockups are on the
 "Script Server form redesign" design canvas: Today, Proposed
 (interactive) and Proposed runner fields.
 

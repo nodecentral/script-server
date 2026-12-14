@@ -120,7 +120,7 @@ class ParameterModel(object):
         self.placeholder = _read_optional_str(config, 'placeholder')
         self.help_anchor = _read_optional_str(config, 'help_anchor')
         self.section = _read_optional_str(config, 'section')
-        self.visible_if = config.get('visible_if')
+        self.visible_if = config.get('visible_if') or None
         self.secure = read_bool_from_config('secure', config, default=False)
         self.separator = config.get('separator', ',')
         self.multiselect_argument_type = read_str_from_config(

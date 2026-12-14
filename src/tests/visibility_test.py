@@ -129,6 +129,25 @@ class ConfigModelVisibilityTest(unittest.TestCase):
         model.set_param_value('action', 'restore')
         self.assertEqual(['dest', 'folder'], model.hidden_parameter_names())
 
+    def test_rule_with_script_values_matches_ui_labels(self):
+        parameters = [
+            _list('action', ['backup', 'restore'], values_ui_mapping={'backup': 'Back up', 'restore': 'Restore'}),
+            _text('folder', param='--folder', visible_if={'action': 'backup'}),
+            _text('target', param='--target', visible_if={'action': {'not': ['backup']}}),
+        ]
+        model = self._model(parameters, {'action': 'Back up', 'folder': '/x', 'target': '/y'})
+        self.assertEqual(['target'], model.hidden_parameter_names())
+        self.assertEqual('backup', model.parameter_values['action'].script_arg)
+
+        external = config_to_external(model, 'id1')['parameters']
+        self.assertEqual({'action': 'Back up'}, external[1]['visibleIf'])
+        self.assertEqual({'action': {'not': ['Back up']}}, external[2]['visibleIf'])
+
+        # a label in the rule works too
+        parameters[1]['visible_if'] = {'action': 'Restore'}
+        model = self._model(parameters, {'action': 'Restore'})
+        self.assertEqual([], model.hidden_parameter_names())
+
     def test_runner_without_visible_if_is_unchanged(self):
         parameters = [_list('action', ['a', 'b']), _text('note', param='--note', default='x')]
         model = self._model(parameters, {'action': 'a', 'note': 'x'})

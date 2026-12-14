@@ -9,14 +9,16 @@
            :disabled="disabled"
            :required="config.required"
            :type="fieldType"
+           :placeholder="config.placeholder"
            :value="value"
            :class="{validate : !disabled, autocomplete: autocomplete}"
            @input="inputFieldChanged"/>
-    <label :for="id" v-bind:class="{ active: labelActive }">{{ config.name }}</label>
+    <label :for="id" v-bind:class="{ active: labelActive }">{{ fieldLabel }}</label>
   </div>
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import '@/common/materializecss/imports/autocomplete';
 import '@/common/materializecss/imports/input-fields';
 import {isBlankString, isEmptyString, isFullRegexMatch, isNull} from '@/common/utils/common';
@@ -41,6 +43,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     fieldType() {
       if (this.config.secure) {
         return 'password';

@@ -7,6 +7,32 @@ export const descriptionField = {
     name: 'Description'
 };
 
+// Form presentation (3.3.0)
+export const labelField = {
+    name: 'Label',
+    description: 'Caption shown on the form. Leave blank to show the name (the name stays the env/variable name)'
+};
+
+export const hintField = {
+    name: 'Hint',
+    description: 'A short line shown under the field, always visible'
+};
+
+export const placeholderField = {
+    name: 'Placeholder',
+    description: 'Grey example text inside an empty field'
+};
+
+export const sectionField = {
+    name: 'Section',
+    description: 'Id of one of the runner\'s "sections", to group the field under that heading'
+};
+
+export const visibleIfField = {
+    name: 'Visible if (JSON)',
+    description: 'Show the field only when fields above it have these values, e.g. {"action": "set"}. Hidden fields are not sent to the script'
+};
+
 export const paramField = {
     name: 'Param',
     description: 'Allows to specify command-line option for the parameter (e.g. -q or --quiet)'

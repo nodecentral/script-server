@@ -1,0 +1,397 @@
+{
+  "_version": "1.0.0",
+  "name": "Form Demo: Backup",
+  "category": "Script Server",
+  "group": "Form Demos",
+  "summary": "A pretend backup form that grows as you choose. It changes nothing.",
+  "description": "Shows the 3.3.0 form features together: the form starts with one question, and each answer adds only the fields it needs (visible_if). Fields sit in sections, short choices are buttons, rarely used options fold away under Advanced, and the banner above folds to one line. The script prints exactly what it received, so you can check that a field the form hid is never sent. Open the Guide for a walk-through.",
+  "help": "help/form_demo_backup.md",
+  "script_path": "form_demo_backup.py",
+  "working_directory": "/app/scripts",
+  "preload_script": {
+    "script": "/app/scripts/preload/form_demo_backup.py",
+    "output_format": "terminal",
+    "collapsed": true
+  },
+  "sections": [
+    {
+      "id": "task",
+      "title": "Task"
+    },
+    {
+      "id": "backup",
+      "title": "Back up"
+    },
+    {
+      "id": "restore",
+      "title": "Restore"
+    },
+    {
+      "id": "prune",
+      "title": "Clean up"
+    },
+    {
+      "id": "adv",
+      "title": "Advanced",
+      "collapsed": true
+    }
+  ],
+  "parameters": [
+    {
+      "name": "action",
+      "label": "What do you want to do?",
+      "param": "--action",
+      "type": "list",
+      "required": true,
+      "values": [
+        "backup",
+        "restore",
+        "prune"
+      ],
+      "values_ui_mapping": {
+        "backup": "Back up",
+        "restore": "Restore",
+        "prune": "Clean up old backups"
+      },
+      "ui": {
+        "style": "buttons",
+        "width_weight": 4
+      },
+      "section": "task",
+      "help_anchor": "how-it-works",
+      "description": "Each choice opens its own fields below. Change your mind and the other fields go away again (what you typed is kept, but not sent)."
+    },
+    {
+      "name": "what",
+      "label": "What to back up",
+      "param": "--what",
+      "type": "list",
+      "required": true,
+      "values": [
+        "scripts",
+        "data",
+        "all"
+      ],
+      "values_ui_mapping": {
+        "scripts": "Runners and scripts",
+        "data": "Data folder",
+        "all": "Everything"
+      },
+      "ui": {
+        "style": "buttons",
+        "width_weight": 4
+      },
+      "section": "backup",
+      "visible_if": {
+        "action": "backup"
+      }
+    },
+    {
+      "name": "dest",
+      "label": "Where to",
+      "param": "--dest",
+      "type": "list",
+      "required": true,
+      "values": [
+        "nas",
+        "usb",
+        "gitea"
+      ],
+      "values_ui_mapping": {
+        "nas": "NAS folder",
+        "usb": "USB drive",
+        "gitea": "Gitea repo"
+      },
+      "ui": {
+        "style": "buttons",
+        "width_weight": 4
+      },
+      "section": "backup",
+      "visible_if": {
+        "what": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "folder",
+      "label": "Folder",
+      "param": "--folder",
+      "required": true,
+      "hint": "A folder on the NAS share.",
+      "section": "backup",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "visible_if": {
+        "dest": "nas"
+      },
+      "default": "/app/backups"
+    },
+    {
+      "name": "drive",
+      "label": "Drive",
+      "param": "--drive",
+      "type": "list",
+      "required": true,
+      "values": [
+        "usb1",
+        "usb2"
+      ],
+      "values_ui_mapping": {
+        "usb1": "USBDisk1 (931 GB free)",
+        "usb2": "Backup-SSD (210 GB free)"
+      },
+      "section": "backup",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "visible_if": {
+        "dest": "usb"
+      }
+    },
+    {
+      "name": "eject",
+      "label": "Eject the drive when done",
+      "param": "--eject",
+      "no_value": true,
+      "section": "backup",
+      "visible_if": {
+        "drive": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "repo",
+      "label": "Repository",
+      "param": "--repo",
+      "type": "list",
+      "required": true,
+      "values": [
+        "claude/nas-backups",
+        "claude/ss-config"
+      ],
+      "hint": "Demo list. A real form would fill this from Gitea.",
+      "section": "backup",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "visible_if": {
+        "dest": "gitea"
+      }
+    },
+    {
+      "name": "compress",
+      "label": "Compress the backup",
+      "param": "--compress",
+      "no_value": true,
+      "default": true,
+      "section": "backup",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "visible_if": {
+        "dest": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "level",
+      "label": "Compression",
+      "param": "--level",
+      "type": "list",
+      "values": [
+        "fast",
+        "normal",
+        "max"
+      ],
+      "values_ui_mapping": {
+        "fast": "Fast",
+        "normal": "Normal",
+        "max": "Smallest"
+      },
+      "default": "normal",
+      "ui": {
+        "style": "buttons"
+      },
+      "section": "backup",
+      "visible_if": {
+        "compress": true
+      }
+    },
+    {
+      "name": "secrets",
+      "label": "Include secrets.json",
+      "param": "--secrets",
+      "no_value": true,
+      "section": "backup",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "description": "Only offered when the Data folder is part of the backup, because that's where secrets.json lives.",
+      "help_anchor": "secrets",
+      "visible_if": {
+        "what": [
+          "data",
+          "all"
+        ],
+        "dest": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "password",
+      "label": "Encryption password",
+      "param": "--password",
+      "secure": true,
+      "required": true,
+      "hint": "Secrets are never stored unencrypted. Masked, and never shown in the run history.",
+      "section": "backup",
+      "visible_if": {
+        "secrets": true
+      }
+    },
+    {
+      "name": "pick",
+      "label": "Backup to restore",
+      "param": "--pick",
+      "type": "list",
+      "required": true,
+      "values": [
+        "2026-12-13",
+        "2026-12-06",
+        "2026-11-29"
+      ],
+      "values_ui_mapping": {
+        "2026-12-13": "13 Dec 02:00 · Everything · 41 MB",
+        "2026-12-06": "6 Dec 02:00 · Everything · 40 MB",
+        "2026-11-29": "29 Nov 02:00 · Data folder · 12 MB"
+      },
+      "section": "restore",
+      "visible_if": {
+        "action": "restore"
+      }
+    },
+    {
+      "name": "restore_to",
+      "label": "Restore to",
+      "param": "--restore-to",
+      "type": "list",
+      "required": true,
+      "values": [
+        "original",
+        "other"
+      ],
+      "values_ui_mapping": {
+        "original": "Where it came from",
+        "other": "Somewhere else"
+      },
+      "ui": {
+        "style": "buttons"
+      },
+      "section": "restore",
+      "visible_if": {
+        "pick": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target folder",
+      "param": "--target",
+      "required": true,
+      "placeholder": "/app/data/restore",
+      "section": "restore",
+      "visible_if": {
+        "restore_to": "other"
+      }
+    },
+    {
+      "name": "overwrite",
+      "label": "Overwrite files that exist",
+      "param": "--overwrite",
+      "no_value": true,
+      "section": "restore",
+      "ui": {
+        "separator_before": {
+          "type": "new_line"
+        }
+      },
+      "visible_if": {
+        "restore_to": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "confirm",
+      "label": "Type RESTORE to confirm",
+      "param": "--confirm",
+      "required": true,
+      "placeholder": "RESTORE",
+      "hint": "Files already there will be replaced.",
+      "regex": {
+        "pattern": "RESTORE",
+        "description": "type RESTORE in capitals"
+      },
+      "section": "restore",
+      "visible_if": {
+        "overwrite": true
+      }
+    },
+    {
+      "name": "keep",
+      "label": "Keep the newest",
+      "param": "--keep",
+      "type": "list",
+      "required": true,
+      "values": [
+        "5",
+        "10",
+        "30"
+      ],
+      "ui": {
+        "style": "buttons"
+      },
+      "section": "prune",
+      "visible_if": {
+        "action": "prune"
+      }
+    },
+    {
+      "name": "preview",
+      "label": "Preview only (delete nothing)",
+      "param": "--preview",
+      "no_value": true,
+      "default": true,
+      "section": "prune",
+      "visible_if": {
+        "keep": {
+          "empty": false
+        }
+      }
+    },
+    {
+      "name": "DEBUG",
+      "label": "Debug output",
+      "param": "--debug",
+      "no_value": true,
+      "hint": "Adds timestamped detail to the output.",
+      "section": "adv"
+    }
+  ]
+}

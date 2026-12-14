@@ -355,6 +355,8 @@ class ConfigModel:
                 visibility.validate_rule(parameter.visible_if, parameter.name, earlier)
             except VisibilityRuleException as e:
                 raise ParameterLoadException(parameter.name, e) from e
+            # rules may use script values; the form and the model hold the values_ui_mapping labels
+            parameter.visible_if = visibility.to_ui_values(parameter.visible_if, earlier)
             earlier[parameter.name] = parameter
 
     def _read_and_merge_included_paths(self, paths):

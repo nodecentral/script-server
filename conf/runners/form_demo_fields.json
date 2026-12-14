@@ -1,0 +1,97 @@
+{
+  "_version": "1.0.0",
+  "name": "Form Demo: Field Types",
+  "category": "Script Server",
+  "group": "Form Demos",
+  "description": "Every kind of form field, each with a proper label, a hint under it, a placeholder where it helps, and an (i) button that opens its longer description (a hover tooltip still works on a desktop). This description has no separate summary line, so it is long on purpose: past three lines it folds, and More opens the rest.\n\nThe Urgent checkbox and the Tags multiselect each open an extra field when they need one, using visible_if. Nothing is changed when you run it: the script prints exactly what it received, including which fields were not sent at all.",
+  "script_path": "form_demo_fields.py",
+  "working_directory": "/app/scripts",
+  "parameters": [
+    {
+      "name": "title",
+      "label": "Title",
+      "required": true,
+      "placeholder": "e.g. Quarterly report",
+      "hint": "Plain text, required.",
+      "description": "A text field. Required fields have a * after the label, and Execute says what is missing next."
+    },
+    {
+      "name": "count",
+      "label": "How many",
+      "type": "int",
+      "min": 1,
+      "max": 50,
+      "default": 5,
+      "hint": "A whole number from 1 to 50."
+    },
+    {
+      "name": "size",
+      "label": "Size",
+      "type": "list",
+      "values": ["s", "m", "l"],
+      "values_ui_mapping": {"s": "Small", "m": "Medium", "l": "Large"},
+      "default": "m",
+      "ui": {"style": "buttons"},
+      "hint": "A short list drawn as buttons (ui.style: buttons)."
+    },
+    {
+      "name": "colour",
+      "label": "Colour",
+      "type": "list",
+      "values": ["red", "green", "blue", "orange", "purple", "teal"],
+      "hint": "The same kind of list as a dropdown, for longer lists."
+    },
+    {
+      "name": "tags",
+      "label": "Tags",
+      "type": "multiselect",
+      "values": ["home", "work", "other"],
+      "hint": "Pick any. Picking \"other\" opens one more field."
+    },
+    {
+      "name": "extra_tag_note",
+      "label": "What is \"other\"?",
+      "placeholder": "e.g. garden",
+      "visible_if": {"tags": "other"},
+      "hint": "Only shown while \"other\" is one of the tags."
+    },
+    {
+      "name": "urgent",
+      "label": "Urgent",
+      "no_value": true,
+      "param": "--urgent",
+      "ui": {"separator_before": {"type": "new_line"}},
+      "description": "A checkbox (no_value). Ticking it opens the Reason field below."
+    },
+    {
+      "name": "reason",
+      "label": "Why is it urgent?",
+      "required": true,
+      "placeholder": "One line is enough",
+      "visible_if": {"urgent": true}
+    },
+    {
+      "name": "host",
+      "label": "Server address",
+      "type": "ip4",
+      "placeholder": "10.0.0.41",
+      "hint": "Checked as an IPv4 address.",
+      "ui": {"separator_before": {"type": "new_line"}}
+    },
+    {
+      "name": "file",
+      "label": "A file from /app/scripts",
+      "type": "server_file",
+      "file_dir": "/app/scripts",
+      "file_extensions": ["py", "sh", "lua"],
+      "hint": "server_file: picks from a folder on the NAS."
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "multiline_text",
+      "placeholder": "Anything else, over several lines",
+      "hint": "multiline_text always takes the full width."
+    }
+  ]
+}

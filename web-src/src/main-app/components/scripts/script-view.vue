@@ -1,8 +1,35 @@
 <template>
   <div :id="id" class="script-view">
     <ScriptLoadingText v-if="loading && !scriptConfig" :loading="loading" :script="selectedScript"/>
-    <p v-show="scriptDescription" class="script-description" v-html="formattedDescription"/>
-    <ScriptParametersView ref="parametersView"/>
+    <div v-show="!formFolded && (scriptSummary || scriptDescription)" class="script-description-block">
+      <p v-if="scriptSummary" class="script-summary">{{ scriptSummary }}</p>
+      <p v-show="scriptDescription && (!scriptSummary || descriptionOpen)"
+         ref="description"
+         :class="{clamped: !descriptionOpen && !scriptSummary}"
+         class="script-description"
+         v-html="formattedDescription"/>
+      <button v-if="showDescriptionToggle" class="description-toggle" type="button"
+              @click="descriptionOpen = !descriptionOpen">
+        {{ descriptionOpen ? 'Less' : 'More' }}
+      </button>
+    </div>
+    <div v-if="preloadOutput && preloadCollapsed && !showLog && !hasErrors && !hideExecutionControls"
+         class="preload-toggle-bar">
+      <button :aria-expanded="preloadOpen ? 'true' : 'false'" class="preload-toggle" type="button"
+              @click="preloadOpen = !preloadOpen">
+        <i class="material-icons">{{ preloadOpen ? 'expand_more' : 'chevron_right' }}</i>
+        <span class="preload-toggle-text">{{ preloadSummaryText }}</span>
+        <span class="preload-toggle-action">{{ preloadOpen ? 'Hide' : 'Show' }}</span>
+      </button>
+    </div>
+    <button v-if="formFolded" class="run-summary" type="button" @click="unfoldForm">
+      <span class="run-summary-label">Ran with</span>
+      <span v-for="chip in runSummaryChips" :key="chip.name" class="run-summary-chip">{{ chip.text }}</span>
+      <span v-if="runSummaryChips.length === 0" class="run-summary-chip">no values</span>
+      <span class="run-summary-spacer"></span>
+      <span class="run-summary-edit"><i class="material-icons">edit</i>Edit the form</span>
+    </button>
+    <ScriptParametersView v-show="!formFolded" ref="parametersView"/>
     <div class="actions-panel">
       <button :disabled="!enableExecuteButton || scheduleMode"
               class="button-execute btn"
@@ -22,8 +49,9 @@
       <div v-if="schedulable" class="button-gap"></div>
       <ScheduleButton v-if="schedulable" :disabled="!enableScheduleButton" @click="openSchedule"/>
     </div>
+    <div v-if="nextStepHint && !formFolded && !hideExecutionControls" class="next-step-hint">{{ nextStepHint }}</div>
     <LogPanel v-show="showLog && !hasErrors && !hideExecutionControls" ref="logPanel" :outputFormat="outputFormat"/>
-    <LogPanel v-if="preloadOutput && !showLog && !hasErrors && !hideExecutionControls"
+    <LogPanel v-if="preloadOutput && (!preloadCollapsed || preloadOpen) && !showLog && !hasErrors && !hideExecutionControls"
               ref="preloadOutputPanel"
               :output-format="preloadOutputFormat"/>
     <div v-if="hasErrors" v-show="!hideExecutionControls" class="validation-panel">
@@ -66,7 +94,7 @@ import ScriptLoadingText from '@/main-app/components/scripts/ScriptLoadingText';
 import ScriptViewScheduleHolder from '@/main-app/components/scripts/ScriptViewScheduleHolder';
 import DOMPurify from 'dompurify';
 import {marked} from 'marked';
-import {mapActions, mapState} from 'vuex'
+import {mapActions, mapGetters, mapState} from 'vuex'
 import {STATUS_DISCONNECTED, STATUS_ERROR, STATUS_EXECUTING, STATUS_FINISHED} from '../../store/scriptExecutor';
 import ScriptParametersView from './script-parameters-view'
 
@@ -79,7 +107,12 @@ export default {
       nextLogIndex: 0,
       lastInlineImages: {},
       scheduleMode: false,
-      scriptConfigComponentsHeight: 0
+      scriptConfigComponentsHeight: 0,
+      // 3.3.0 presentation state
+      descriptionOpen: false,
+      descriptionOverflows: false,
+      preloadOpen: false,
+      formFoldedByRun: false
     }
   },
 
@@ -109,8 +142,69 @@ export default {
       preloadOutputFormat: state => state.preloadScript?.['format']
     }),
     ...mapState('scriptSetup', {
-      parameterErrors: 'errors'
+      parameterErrors: 'errors',
+      parameterValues: 'parameterValues'
     }),
+    ...mapState('scriptConfig', {
+      configParameters: 'parameters'
+    }),
+    ...mapGetters('scriptSetup', ['hiddenParameters', 'visibleErrors']),
+
+    scriptSummary() {
+      return this.scriptConfig ? this.scriptConfig.summary : null;
+    },
+
+    showDescriptionToggle() {
+      if (isEmptyString(this.scriptDescription)) {
+        return false;
+      }
+      return !!this.scriptSummary || this.descriptionOverflows || this.descriptionOpen;
+    },
+
+    preloadCollapsed() {
+      return !!(this.scriptConfig && this.scriptConfig.preloadCollapsed);
+    },
+
+    preloadSummaryText() {
+      const text = firstTextLine(this.preloadOutput, this.preloadOutputFormat);
+      return text || 'Details';
+    },
+
+    // Execute folds the form so the output gets the room (fold_on_execute, default on)
+    formFolded() {
+      if (!this.formFoldedByRun || !this.showLog || this.hasErrors || this.hideExecutionControls) {
+        return false;
+      }
+      return !(this.scriptConfig && this.scriptConfig.foldOnExecute === false);
+    },
+
+    runSummaryChips() {
+      const hidden = this.hiddenParameters || [];
+      const chips = [];
+      for (const parameter of (this.configParameters || [])) {
+        if (hidden.includes(parameter.name)) {
+          continue;
+        }
+        const text = chipValue(parameter, (this.parameterValues || {})[parameter.name]);
+        if (text === null) {
+          continue;
+        }
+        chips.push({name: parameter.name, text: (parameter.label || parameter.name) + ': ' + text});
+      }
+      return chips;
+    },
+
+    nextStepHint() {
+      const errors = this.visibleErrors || {};
+      for (const parameter of (this.configParameters || [])) {
+        const error = errors[parameter.name];
+        if (error) {
+          const label = parameter.label || parameter.name;
+          return error === 'required' ? 'Next: fill in ' + label : label + ': ' + error;
+        }
+      }
+      return null;
+    },
     ...mapState('executions', {
       currentExecutor: 'currentExecutor'
     }),
@@ -270,10 +364,15 @@ export default {
     validatePreExecution: function () {
       this.shownErrors = [];
 
-      const errors = this.parameterErrors;
+      // only fields the user can see: a hidden field is not sent, so its error doesn't matter
+      const errors = this.visibleErrors || {};
       if (!isEmptyObject(errors)) {
+        const labels = {};
+        for (const parameter of (this.configParameters || [])) {
+          labels[parameter.name] = parameter.label || parameter.name;
+        }
         forEachKeyValue(errors, (paramName, error) => {
-          this.shownErrors.push(paramName + ': ' + error);
+          this.shownErrors.push((labels[paramName] || paramName) + ': ' + error);
         });
         return false;
       }
@@ -287,6 +386,22 @@ export default {
       }
 
       this.startExecution();
+      this.formFoldedByRun = true;
+      this.descriptionOpen = false;
+    },
+
+    unfoldForm() {
+      this.formFoldedByRun = false;
+    },
+
+    measureDescription() {
+      this.$nextTick(() => {
+        const element = this.$refs.description;
+        if (!element || this.descriptionOpen || this.scriptSummary) {
+          return;
+        }
+        this.descriptionOverflows = element.scrollHeight > element.clientHeight + 2;
+      });
     },
 
     openSchedule: function () {
@@ -416,6 +531,22 @@ export default {
       }
     },
 
+    formattedDescription() {
+      this.measureDescription();
+    },
+
+    selectedScript() {
+      this.formFoldedByRun = false;
+      this.descriptionOpen = false;
+      this.preloadOpen = false;
+    },
+
+    currentExecutor(newExecutor) {
+      if (isNull(newExecutor)) {
+        this.formFoldedByRun = false;
+      }
+    },
+
     scriptConfig: {
       immediate: true,
       handler() {
@@ -446,6 +577,40 @@ export default {
     }
   }
 }
+
+function chipValue(parameter, value) {
+  if (isNull(value) || value === '' || (Array.isArray(value) && value.length === 0)) {
+    return null;
+  }
+  if (parameter.secure) {
+    return '••••';
+  }
+  if (parameter.withoutValue) {
+    return (value === true || value === 'true') ? 'yes' : null;
+  }
+  let text = Array.isArray(value) ? value.join(', ') : String(value);
+  if (text.length > 40) {
+    text = text.substring(0, 39) + '…';
+  }
+  return text;
+}
+
+function firstTextLine(output, format) {
+  if (isEmptyString(output)) {
+    return '';
+  }
+  let text = output;
+  if (format === 'html' || format === 'html_iframe') {
+    const doc = new DOMParser().parseFromString(output, 'text/html');
+    doc.querySelectorAll('style, script, title').forEach(e => e.remove());
+    text = doc.body ? (doc.body.innerText || doc.body.textContent || '') : '';
+  } else {
+    // terminal output: drop ANSI codes
+    text = text.replace(/\u001b\[[0-9;]*m/g, '');
+  }
+  const line = text.split('\n').map(l => l.trim()).find(l => l.length > 0) || '';
+  return line.length > 120 ? line.substring(0, 119) + '…' : line;
+}
 </script>
 
 <style scoped>
@@ -475,9 +640,127 @@ export default {
   margin: 0;
 }
 
+.script-description-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.script-summary {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+/* long descriptions fold to 3 lines; More opens the rest */
+.script-description.clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.description-toggle,
+.preload-toggle,
+.run-summary {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.description-toggle {
+  padding: 2px 0;
+  min-height: 32px;
+  color: var(--primary-color);
+}
+
+.preload-toggle-bar {
+  margin-top: 8px;
+}
+
+.preload-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--surface-color);
+  text-align: left;
+}
+
+.preload-toggle-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preload-toggle-action,
+.run-summary-edit {
+  color: var(--primary-color);
+}
+
+.run-summary {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid var(--separator-color, rgba(0, 0, 0, 0.12));
+  border-radius: 6px;
+  text-align: left;
+}
+
+.run-summary-label {
+  color: var(--font-color-medium);
+}
+
+.run-summary-chip {
+  padding: 3px 10px;
+  border-radius: 14px;
+  background: var(--background-color-high-emphasis);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-summary-spacer {
+  flex: 1;
+}
+
+.run-summary-edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.run-summary-edit i {
+  font-size: 18px;
+}
+
+.next-step-hint {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: var(--font-color-medium);
+}
+
 .actions-panel {
   margin-top: 8px;
   display: flex;
+
+  /* 3.3.0: on a long form, Execute stays on screen */
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 8px 0;
+  background: var(--background-color);
 }
 
 .actions-panel > .button-gap {

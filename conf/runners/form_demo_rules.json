@@ -1,0 +1,99 @@
+{
+  "_version": "1.0.0",
+  "name": "Form Demo: Rules",
+  "category": "Script Server",
+  "group": "Form Demos",
+  "summary": "One field for each kind of visible_if rule. Each field's hint shows its rule.",
+  "description": "Change Colour, type a Note and tick the boxes to see which fields appear. The script prints which fields it received and which were hidden. The File list at the bottom runs a script to list a folder; while it's hidden, that script waits instead of running.",
+  "help": "help/form_demo_rules.md",
+  "script_path": "form_demo_rules.py",
+  "working_directory": "/app/scripts",
+  "sections": [
+    {"id": "start", "title": "Start here"},
+    {"id": "rules", "title": "Fields that follow rules"},
+    {"id": "script", "title": "A dropdown script inside a hidden branch"}
+  ],
+  "parameters": [
+    {
+      "name": "colour",
+      "label": "Colour",
+      "type": "list",
+      "values": ["red", "green", "blue"],
+      "values_ui_mapping": {"red": "Red", "green": "Green", "blue": "Blue"},
+      "ui": {"style": "buttons"},
+      "section": "start",
+      "hint": "Starts empty, so the fields that depend on it start hidden."
+    },
+    {
+      "name": "note",
+      "label": "Note",
+      "placeholder": "Type anything",
+      "section": "start",
+      "hint": "Typing here opens \"Share the note\"."
+    },
+    {
+      "name": "shade",
+      "label": "Shade",
+      "type": "list",
+      "values": ["light", "dark"],
+      "ui": {"style": "buttons"},
+      "section": "rules",
+      "visible_if": {"colour": "blue"},
+      "hint": "Equals: {\"colour\": \"blue\"}"
+    },
+    {
+      "name": "warm_note",
+      "label": "Warm colour note",
+      "section": "rules",
+      "visible_if": {"colour": ["red", "green"]},
+      "hint": "Any of: {\"colour\": [\"red\", \"green\"]}"
+    },
+    {
+      "name": "not_red",
+      "label": "Not red",
+      "section": "rules",
+      "visible_if": {"colour": {"not": "red"}},
+      "hint": "Not: {\"colour\": {\"not\": \"red\"}}. Empty counts as not red, so this shows at the start."
+    },
+    {
+      "name": "note_public",
+      "label": "Share the note",
+      "no_value": true,
+      "section": "rules",
+      "visible_if": {"note": {"empty": false}},
+      "hint": "Filled in: {\"note\": {\"empty\": false}}"
+    },
+    {
+      "name": "dark_blue",
+      "label": "Dark blue extra",
+      "section": "rules",
+      "visible_if": {"colour": "blue", "shade": "dark"},
+      "hint": "Both: {\"colour\": \"blue\", \"shade\": \"dark\"}. Opens one level after Shade."
+    },
+    {
+      "name": "either",
+      "label": "Red, or a shared note",
+      "section": "rules",
+      "visible_if": {"any": [{"colour": "red"}, {"note_public": true}]},
+      "hint": "Either: {\"any\": [{\"colour\": \"red\"}, {\"note_public\": true}]}"
+    },
+    {
+      "name": "folder",
+      "label": "Folder",
+      "type": "list",
+      "values": ["/app/scripts", "/app/scripts/preload", "/app/scripts/shared"],
+      "default": "/app/scripts",
+      "section": "script",
+      "hint": "Always shown. Changing it re-runs the File list only while File is shown."
+    },
+    {
+      "name": "file",
+      "label": "File",
+      "type": "list",
+      "values": {"script": "ls -1 '${folder}' 2>/dev/null | head -50; true", "shell": true},
+      "section": "script",
+      "visible_if": {"colour": "green"},
+      "hint": "{\"colour\": \"green\"}. Its values come from a script listing Folder."
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import clone from 'lodash/clone';
 import isEqual from 'lodash/isEqual';
 import Vue from 'vue';
 import { getMostRecentValues, shouldUseHistoricalValues } from '@/common/utils/parameterHistory';
+import {computeHidden} from '@/main-app/utils/visibility';
 
 export default {
     namespaced: true,
@@ -21,6 +22,26 @@ export default {
         nextReloadValues: null,
         _parameterAllowedValues: {},
         _default_values_from_config: {}
+    },
+    getters: {
+        // visible_if (3.3.0): names of the parameters hidden by the current values. Hidden
+        // fields keep their values here, but aren't shown, validated or sent.
+        hiddenParameters(state, getters, rootState) {
+            const parameters = rootState.scriptConfig ? rootState.scriptConfig.parameters : [];
+            return Array.from(computeHidden(parameters, state.parameterValues));
+        },
+
+        // errors of the fields the user can see
+        visibleErrors(state, getters) {
+            const hidden = getters.hiddenParameters;
+            const result = {};
+            for (const [name, error] of Object.entries(state.errors)) {
+                if (!hidden.includes(name) && !isEmptyString(error)) {
+                    result[name] = error;
+                }
+            }
+            return result;
+        }
     },
     actions: {
         reset({commit}) {
@@ -183,10 +204,11 @@ export default {
             }
         },
         UPDATE_PARAMETER_ERROR(state, {parameterName, errorMessage}) {
+            // reactive, so the "Next: ..." hint and visibleErrors follow each field
             if (isEmptyString(errorMessage)) {
-                delete state.errors[parameterName];
+                Vue.delete(state.errors, parameterName);
             } else {
-                state.errors[parameterName] = errorMessage;
+                Vue.set(state.errors, parameterName, errorMessage);
             }
         },
         SET_NEXT_RELOAD_VALUES(state, nextReloadValues) {

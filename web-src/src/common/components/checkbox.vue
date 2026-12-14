@@ -6,11 +6,12 @@
            type="checkbox"
            :disabled="disabled"
            @input="emitValueChange"/>
-    <span>{{ config.name }}</span>
+    <span>{{ fieldLabel }}</span>
   </label>
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import {isNull, toBoolean} from '@/common/utils/common';
 
 export default {
@@ -25,6 +26,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     boolValue() {
       return toBoolean(this.value);
     }

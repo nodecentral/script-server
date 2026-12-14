@@ -145,3 +145,38 @@ def compute_hidden(parameters, value_getter):
         else:
             effective[parameter.name] = value_getter(parameter)
     return hidden
+
+
+def to_ui_values(rule, parameters_by_name):
+    """The same rule, with values written as script values translated to what the form shows.
+
+    A list parameter with values_ui_mapping holds its label ("Back up") on the form and in the
+    model, while a rule is naturally written with the script value ("backup"). Values that
+    aren't in a mapping (labels, or parameters without one) are kept as they are, so both work."""
+    if rule is None:
+        return None
+
+    result = {}
+    for key, condition in rule.items():
+        if key in COMBINATOR_KEYS:
+            result[key] = [to_ui_values(sub, parameters_by_name) for sub in condition]
+            continue
+
+        parameter = parameters_by_name.get(key)
+        mapper = getattr(parameter, '_ui_value_mapper', None)
+
+        def map_value(value):
+            if mapper is None or isinstance(value, bool) or value is None:
+                return value
+            if isinstance(value, (list, tuple)):
+                return [map_value(v) for v in value]
+            return mapper.map_to_ui_value(value)
+
+        if isinstance(condition, dict):
+            mapped = dict(condition)
+            if 'not' in mapped:
+                mapped['not'] = map_value(mapped['not'])
+            result[key] = mapped
+        else:
+            result[key] = map_value(condition)
+    return result

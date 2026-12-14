@@ -15,7 +15,7 @@
            @keypress.enter.prevent="openDialog"
            @keypress.space.prevent="openDialog"/>
     <label :for="config.name"
-           v-bind:class="{ active: ((value && value.length > 0) || focused) }">{{ config.name }}</label>
+           v-bind:class="{ active: ((value && value.length > 0) || focused) }">{{ fieldLabel }}</label>
     <div ref="modal" class="modal">
       <FileDialog ref="fileDialog" :fileType="this.config.fileType"
                   :loadFiles="this.config.loadFiles"
@@ -28,6 +28,7 @@
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import '@/common/materializecss/imports/modal';
 import {addClass, arraysEqual, getTextWidth, isEmptyArray, isNull, removeClass} from '@/common/utils/common';
 import FileDialog from './file_dialog'
@@ -54,6 +55,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     valueText() {
       if (isEmptyArray(this.value)) {
         return '';

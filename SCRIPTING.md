@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.31.0
-Last updated: 2026-11-26
+Version: 2.32.0
+Last updated: 2026-12-14
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -705,7 +705,10 @@ itself (`echo "📁 /app/data/reports/"`) and strip the prefix before use
 
 ### Fields that follow an Action field
 
-There's no way to hide a field, but a field can **follow** another one.
+**On Script Server 3.3.0+, hide the fields instead:** `visible_if` (see
+"Presenting the form" below) shows a field only for the actions that use
+it. What follows is the way to do it on older servers, which have no
+way to hide a field; there a field can **follow** another one.
 Both a list's `values` and **any field's `default`** can be a script that
 uses `${Action}`, and both re-run when Action changes. Then, in the form:
 - a list shows its new options and **drops a pick that isn't one of them**;
@@ -759,6 +762,109 @@ Writing the form:
 | Simple recursive file/folder picker | Native `server_file` type |
 | Complex data with UI labels known in advance | Runner-Generator Pattern |
 | A field's *value* pre-filled from another field's pick, purely for the user to see/confirm | `copy_from` (below) — not a dependent dropdown |
+
+-----
+
+## Presenting the form (Script Server 3.3.0+)
+
+A runner can start with only the first question and let the form grow
+from the answers, give each field a label and a hint, group fields into
+sections, and have a guide that opens over the form. Every field below is
+optional. An older Script Server ignores them and shows every field, as
+before, so a runner using them still loads everywhere.
+
+Try **Script Server › Form Demos** (Backup, Field Types, Rules) to see each
+one working. Their runners (`conf/runners/form_demo_*.json` in
+`nodecentral/script-server`) are the reference examples.
+
+### Runner fields
+
+| Field | What it does |
+|---|---|
+| `"summary"` | One line under the title. The `description` then folds behind **More**. Without a summary, a description longer than three lines folds anyway. |
+| `"help"` | A Markdown guide, path relative to `working_directory`, ending `.md`: `"help/my_script.md"`. Shows a **Guide** button that opens it over the form. |
+| `"sections"` | `[{"id": "where", "title": "Where to"}, {"id": "adv", "title": "Advanced", "collapsed": true}]`. Headings, in this order. A collapsed one opens with a tap and shows how many fields it holds. |
+| `"fold_on_execute"` | Default `true`: on Execute the form folds to a **Ran with** line of chips, so the output has the screen. `false` keeps it open (for a form you re-run with small changes). |
+| `"preload_script": {..., "collapsed": true}` | The banner shows only its first line, with **Show** to open it. |
+
+### Parameter fields
+
+| Field | What it does |
+|---|---|
+| `"label"` | Text shown on the form. `name` stays the key (`PARAM_<NAME>`, `${name}`), so a label can change without breaking anything. |
+| `"hint"` | A short line under the field, always visible. Keep it to one line. |
+| `"description"` | Now behind an (i) button next to the field (a hover tooltip on a desktop too). Use it for the longer explanation. |
+| `"placeholder"` | Grey example text in an empty text field. It's not a value: use `default` for that. |
+| `"help_anchor"` | The guide tab the (i) popup's **Open in guide** link goes to: the `##` heading, lower case, spaces as `-` (`## How it works` is `how-it-works`). |
+| `"section"` | A section `id` from the runner's `sections`. |
+| `"visible_if"` | When the field is shown at all (below). |
+| `"ui": {"style": "buttons"}` | A `list` drawn as a row of buttons. Use it for two to five short choices. |
+
+### `visible_if`
+
+The rule looks at the fields **above** this one, by `name`, and uses the
+values the script receives (`"nas"`), not the `values_ui_mapping` labels.
+
+```json
+{"action": "backup"}                         equals
+{"action": ["backup", "restore"]}            any of these
+{"dest": {"not": "usb"}}                     anything but (empty counts as "not usb")
+{"note": {"empty": false}}                   filled in ({"empty": true}: left empty)
+{"what": "all", "dest": "nas"}               several keys: all must match
+{"any": [{"action": "prune"}, {"debug": true}]}   either one
+```
+
+- A tick box (`no_value`, or a `true`/`false` field) compares as
+  `true`/`false`. A multiselect matches if any ticked value matches.
+- A hidden field counts as empty for the rules below it, so a chain
+  (action → destination → folder) closes back up when an early answer
+  changes.
+- The runner fails to load, with the reason on the page, if a rule names
+  a field that is below it, itself, an unknown field or a `secure` one.
+
+**A hidden field isn't sent.** The script gets no `PARAM_X` and no
+`--x`. A hidden `required` field doesn't stop Execute. A value for a
+hidden field from a schedule or an old run is dropped (and logged), not
+an error. So:
+- **Read every field with a fallback** (`os.environ.get('PARAM_X', default)`):
+  a field your action doesn't use may simply be absent.
+- Don't rely on a hidden field's `default` reaching the script. If the
+  script needs a value whatever the form shows, keep that field visible.
+- A dependent dropdown script (one with `${...}`) doesn't run while its
+  field is hidden. It runs when the field is shown. A dropdown script
+  with no `${...}` still runs when the form loads.
+
+**On a server older than 3.3.0** every field shows and is sent, and
+`required` applies to all of them. If the runner must work there too,
+don't make a conditional field `required`; check it in the script
+instead, or keep the `N/A` sentinel pattern from "Fields that follow an
+Action field" above.
+
+### The guide
+
+- `scripts/help/<name>.md`, with `<name>` the script's base name: one
+  more file of the matched set. Pictures go in `scripts/help/<name>/`
+  and are linked relatively: `![Flow](<name>/flow.png)`. Only png, jpg,
+  gif and webp, and only from the guide's own folder.
+- Each `##` heading becomes a tab. Start with what the user does (a
+  "How it works" tab), then reference tabs (secrets, glossary).
+- Links: `https://...` opens a new browser tab; `/#/Runner%20Name`
+  opens another runner.
+- Import from Gitea copies `scripts/help/` like every other file under
+  `scripts/`.
+- Bump the runner's `_version` when you change the guide.
+
+### Writing a dynamic form
+
+1. Lead with **What do you want to do?** as buttons, with nothing else
+   shown until it's answered.
+2. Show each next field only when the answer before it needs it.
+3. Put rarely used options (debug, retries) in a collapsed `Advanced`
+   section rather than hiding them with a rule.
+4. Give every field a `label`. Put the one line a user needs in `hint`,
+   and anything longer in `description` or the guide.
+5. Have the script print what it received, or at least the choice it
+   acted on, so a run's output explains itself.
 
 -----
 

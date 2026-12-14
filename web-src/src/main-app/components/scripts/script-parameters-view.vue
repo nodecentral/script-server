@@ -1,22 +1,46 @@
 <template>
   <div ref="parametersPanel" :style="{ 'grid-template-columns': 'repeat(' + gridColumns + ', minmax(0, 1fr))'}"
        class="script-parameters-panel">
-    <template v-for="parameter in parameters">
+    <template v-for="item in layout">
+      <div v-if="item.kind === 'section'"
+           :key="'section-' + item.id"
+           :style="'grid-column-start: span ' + gridColumns"
+           class="parameter-section">
+        <button v-if="item.collapsible"
+                :aria-expanded="isSectionOpen(item) ? 'true' : 'false'"
+                class="parameter-section-toggle"
+                type="button"
+                @click="toggleSection(item)">
+          <i class="material-icons">{{ isSectionOpen(item) ? 'expand_more' : 'chevron_right' }}</i>
+          <span>{{ item.title }}</span>
+          <span v-if="!isSectionOpen(item)" class="parameter-section-count">({{ item.count }})</span>
+        </button>
+        <h6 v-else>{{ item.title }}</h6>
+      </div>
       <ParameterSeparator
-          v-if="parameter.ui?.separatorBefore && !startsWithNewLine(parameter)"
-          :separator="parameter.ui?.separatorBefore"
+          v-else-if="item.kind === 'separator'"
+          :key="'separator-' + item.parameter.name"
+          :separator="item.parameter.ui?.separatorBefore"
           :style="'grid-column-start: span ' + gridColumns"/>
-      <component
-          :is="getComponentType(parameter)"
-          :key="parameter.name"
-          :config="parameter"
-          :value="getParameterValue(parameter)"
-          :class="{'inline': isInline(parameter)}"
-          class="parameter"
-          :style="getGridCellStyle(parameter)"
-          :forceValue="forcedValueParameters.includes(parameter.name)"
-          @error="handleError(parameter, $event)"
-          @input="setParameterValue(parameter.name, $event)"/>
+      <ParameterField
+          v-else
+          v-show="item.open"
+          :key="item.parameter.name"
+          :appeared="appeared.includes(item.parameter.name)"
+          :data-parameter="item.parameter.name"
+          :has-guide="hasGuide"
+          :parameter="item.parameter"
+          :style="getGridCellStyle(item.parameter)">
+        <component
+            :is="getComponentType(item.parameter)"
+            :class="{'inline': isInline(item.parameter)}"
+            :config="item.parameter"
+            :forceValue="forcedValueParameters.includes(item.parameter.name)"
+            :value="getParameterValue(item.parameter)"
+            class="parameter"
+            @error="handleError(item.parameter, $event)"
+            @input="setParameterValue(item.parameter.name, $event)"/>
+      </ParameterField>
     </template>
   </div>
 </template>
@@ -30,27 +54,119 @@ import TextArea from '@/common/components/TextArea'
 import Textfield from '@/common/components/textfield'
 import {isNull} from '@/common/utils/common';
 import ParameterSeparator from '@/main-app/components/scripts/ParameterSeparator.vue';
-import {mapActions, mapState} from 'vuex'
+import ParameterField from '@/main-app/components/scripts/ParameterField.vue';
+import ButtonGroup from '@/common/components/ButtonGroup';
+import {mapActions, mapGetters, mapState} from 'vuex'
 import {comboboxTypes, isRecursiveFileParameter} from '../../utils/model_helper'
 
 export default {
   name: 'script-parameters-view',
-  components: {ParameterSeparator},
+  components: {ParameterSeparator, ParameterField},
 
   data: function () {
     return {
-      gridColumns: 7
+      gridColumns: 7,
+      // fields that just appeared because of a choice above them (briefly highlighted)
+      appeared: [],
+      sectionOpenState: {}
     }
   },
 
   computed: {
     ...mapState('scriptConfig', {
-      parameters: 'parameters'
+      parameters: 'parameters',
+      scriptConfig: 'scriptConfig'
     }),
+    ...mapGetters('scriptSetup', ['hiddenParameters']),
+
+    hasGuide() {
+      return !!(this.scriptConfig && this.scriptConfig.hasHelp);
+    },
+
+    sectionsById() {
+      const result = {};
+      for (const section of ((this.scriptConfig && this.scriptConfig.sections) || [])) {
+        result[section.id] = section;
+      }
+      return result;
+    },
+
+    visibleParameters() {
+      const hidden = this.hiddenParameters || [];
+      return (this.parameters || []).filter(p => !hidden.includes(p.name));
+    },
+
+    // The grid, in parameter order: a section heading where the section changes, separators,
+    // and the shown fields. A collapsed section's fields stay mounted (their values are sent).
+    layout() {
+      const items = [];
+      let currentSection = null;
+      let currentSectionItem = null;
+
+      for (const parameter of this.visibleParameters) {
+        const sectionId = parameter.section || null;
+        if (sectionId !== currentSection) {
+          currentSection = sectionId;
+          currentSectionItem = null;
+          if (sectionId) {
+            const section = this.sectionsById[sectionId] || {id: sectionId, title: sectionId, collapsed: false};
+            currentSectionItem = {
+              kind: 'section',
+              id: section.id,
+              title: section.title,
+              collapsible: !!section.collapsed,
+              collapsedByDefault: !!section.collapsed,
+              count: 0
+            };
+            items.push(currentSectionItem);
+          }
+        }
+
+        const open = currentSectionItem ? this.isSectionOpen(currentSectionItem) : true;
+        if (currentSectionItem) {
+          currentSectionItem.count++;
+        }
+
+        if (open && parameter.ui?.separatorBefore && !this.startsWithNewLine(parameter)) {
+          items.push({kind: 'separator', parameter});
+        }
+        items.push({kind: 'parameter', parameter, open});
+      }
+      return items;
+    },
     ...mapState('scriptSetup', {
       parameterValues: 'parameterValues',
       forcedValueParameters: 'forcedValueParameters'
     })
+  },
+
+  watch: {
+    hiddenParameters(newHidden, oldHidden) {
+      const names = (this.parameters || []).map(p => p.name);
+      const shownNow = (oldHidden || []).filter(name => !(newHidden || []).includes(name) && names.includes(name));
+      if (shownNow.length === 0) {
+        return;
+      }
+
+      this.appeared = shownNow;
+      clearTimeout(this._appearedTimer);
+      this._appearedTimer = setTimeout(() => {
+        this.appeared = [];
+      }, 1800);
+
+      this.$nextTick(() => {
+        const panel = this.$refs.parametersPanel;
+        const first = panel && panel.querySelector('[data-parameter="' + CSS.escape(shownNow[0]) + '"]');
+        if (first && first.scrollIntoView) {
+          first.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        }
+      });
+    },
+
+    'scriptConfig.name'() {
+      this.sectionOpenState = {};
+      this.appeared = [];
+    }
   },
 
   mounted() {
@@ -62,6 +178,7 @@ export default {
   },
 
   beforeDestroy() {
+    clearTimeout(this._appearedTimer)
     window.removeEventListener('resize', this.recalculateParamsLayout)
   },
 
@@ -70,7 +187,21 @@ export default {
       setParameterValueInStore: 'setParameterValue',
       setParameterErrorInStore: 'setParameterError'
     }),
+    isSectionOpen(section) {
+      if (section.id in this.sectionOpenState) {
+        return this.sectionOpenState[section.id];
+      }
+      return !section.collapsedByDefault;
+    },
+
+    toggleSection(section) {
+      this.$set(this.sectionOpenState, section.id, !this.isSectionOpen(section));
+    },
+
     getComponentType(parameter) {
+      if ((parameter.ui?.style === 'buttons') && (parameter.type === 'list')) {
+        return ButtonGroup;
+      }
       if (parameter.withoutValue) {
         return Checkbox;
       } else if (isRecursiveFileParameter(parameter)) {
@@ -127,6 +258,9 @@ export default {
         }
 
         let widthWeight = parameter.ui?.['widthWeight'];
+        if (!widthWeight && (parameter.ui?.style === 'buttons')) {
+          widthWeight = 3;
+        }
         if (widthWeight) {
           styles.push('grid-column-end: span ' + Math.min(widthWeight, this.gridColumns))
         }
@@ -159,7 +293,7 @@ export default {
   margin-right: 0;
   display: grid;
   gap: 24px;
-  row-gap: 8px;
+  row-gap: 18px;
 }
 
 .script-parameters-panel >>> .parameter.inline {
@@ -185,12 +319,54 @@ export default {
 }
 
 .script-parameters-panel >>> .parameter > label {
-  transform: none;
   font-size: 1rem;
 }
 
+/* 3.3.0: labels sit above the field all the time (not inside it as a placeholder), so a
+   field's placeholder can show an example, and a filled form still says what each field is */
+.script-parameters-panel >>> .parameter > label,
 .script-parameters-panel >>> .parameter > label.active {
   transform: translateY(-70%) scale(0.8);
+}
+
+.script-parameters-panel >>> .parameter input::placeholder,
+.script-parameters-panel >>> .parameter textarea::placeholder {
+  color: var(--font-color-disabled);
+}
+
+.parameter-section {
+  margin-top: 10px;
+  border-bottom: 1px solid var(--separator-color, rgba(0, 0, 0, 0.12));
+}
+
+.parameter-section h6,
+.parameter-section-toggle {
+  margin: 0;
+  padding: 4px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary-color);
+}
+
+.parameter-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.parameter-section-toggle i {
+  font-size: 20px;
+}
+
+.parameter-section-count {
+  color: var(--font-color-medium);
+  letter-spacing: 0;
 }
 
 .script-parameters-panel >>> .input-field input[type=checkbox] + span {

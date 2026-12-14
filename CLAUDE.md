@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
-Version: 2.1.0
-Last updated: 2026-11-11
+Version: 2.2.0
+Last updated: 2026-12-14
 
 ## Platform Overview
 
@@ -225,6 +225,11 @@ Secrets Manager and Categories (3.1.0) → `placement: settings`. Everything els
   Version Check (3.0.0).
 - **Demo:** Hello World, Progress Demo, Terminal Colors, Confirm Gate,
   Download Image, File Info and Disk Usage Chart.
+- **Form Demos** (3.3.0): Form Demo: Backup, Form Demo: Field Types and
+  Form Demo: Rules. Each shows the 3.3.0 form fields and prints exactly
+  what it received, so they double as the test bed for the form. The
+  older Demo runners stay unchanged on purpose: they show that a runner
+  without the new fields looks and behaves as before.
 
 The old flat `Admin` group is retired; this was the user's call, so that
 "admin" means the Settings page and nothing else. v2.0.0 briefly used
@@ -927,7 +932,8 @@ Managed via two runners in `conf/runners/` (`secrets_manager.py` /
 
   ### Real confusion, three times - the field design's actual history
 
-  Script-Server has no conditional field visibility — every parameter shows
+  Script-Server had no conditional field visibility before 3.3.0
+  (`visible_if`, see Core Changes) — every parameter shows
   on the form regardless of what's picked elsewhere, so a second "only used
   if you picked X" field reads as a required next step even when it isn't.
   This drove three real, reported rounds of confusion, each fixed a
@@ -2589,6 +2595,73 @@ sandbox's 3.13). A user `pip install` landed in
 `.deps/python/lib/python3.12`; Lua Version Check, Categories and Test a
 Secret ran; Playwright launched Chromium 159 as uid 1005
 (`PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`), which failed before the fix.
+
+### 2026-12-14 — v3.3.0: dynamic forms, labels and hints, sections, guide, fold on Execute
+
+The user asked for forms that don't fill the screen: fields that appear
+only when needed, better labels and hints, and a guide that opens over
+the form instead of a long description. iPad first, hover tooltips kept.
+The proposal and every decision is in `FORM_PRESENTATION.md`; the
+scripting rules are SCRIPTING.md's "Presenting the form". All new runner
+fields are optional and ignored by older servers, so no runner needs
+changing.
+
+**Backend:**
+- `src/model/visibility.py` (new): `evaluate`, `validate_rule`,
+  `compute_hidden`, `to_ui_values`. Rules use script values; the model
+  and the form hold `values_ui_mapping` labels, so the rule is translated
+  to labels once, at load (`_validate_parameter_configs`).
+- `src/model/parameter_config.py`: `label`, `hint`, `placeholder`,
+  `help_anchor`, `section`, `visible_if`, `ui.style`; `hidden` and
+  `set_hidden()`. A hidden field's dependent values script doesn't run
+  (`_values_stale`) until it's shown again.
+- `src/model/script_config.py`: `update_visibility()` after defaults, on
+  every `set_param_value` and in `set_all_param_values` (Execute,
+  schedules, the config websocket). A hidden field's value is dropped and
+  logged, and it is neither validated nor passed. Runner fields
+  `summary`, `help`, `sections`, `fold_on_execute`,
+  `preload_script.collapsed`.
+- `src/model/external_model.py`: the new fields go to the client.
+- `src/config/config_service.py` `find_help_file()` and `server.py`
+  `GET /scripts/<name>/help` (the Markdown) and
+  `/scripts/<name>/help/<asset>` (png/jpg/gif/webp, only inside the
+  guide's own folder). Access goes through `_can_access_script`.
+
+**Frontend:**
+- `main-app/utils/visibility.js`: the same evaluator. Both are tested
+  against `tests/unit/main-app/utils/visibility_cases.json`.
+- `scriptSetup.js` getters `hiddenParameters`/`visibleErrors`;
+  `scriptExecutionManager.js` and `scriptSchedule.js` send visible values
+  only (`filterVisibleValues`).
+- `script-parameters-view.vue` (sections, separators, newly shown fields
+  highlighted and scrolled into view), `ParameterField.vue` (new: (i)
+  popover, hint), `ButtonGroup.vue` (new), `common/utils/parameterLabel.js`
+  (new; every input shows `label`), `script-view.vue` (summary, folding
+  description, collapsible banner, "Ran with" chips, "Next: fill in X",
+  sticky Execute bar), `ScriptGuidePanel.vue` (new: slide-over, `##` tabs,
+  `marked` + DOMPurify, pictures through the help endpoint),
+  `ScriptHeader.vue` (Guide button).
+- Admin editor (`ParameterConfigForm.vue`, `parameter-fields.js`): Label,
+  Hint, Placeholder, Section, Visible if (JSON). `updateUiFields` now
+  keeps other `ui` keys, which fixed `ui.style` being dropped on save.
+
+**Demos:** `form_demo_backup`, `form_demo_fields`, `form_demo_rules`
+(script + runner), guides in `scripts/help/`, and
+`scripts/preload/form_demo_backup.py` (a platform file).
+
+**Verified:**
+- Python: `tests/visibility_test.py` (27 new tests); the suite has the
+  same 31 sandbox-only failures as before the change.
+- Frontend: 741/741, including the shared rule cases and the guide
+  renderer. `vue-cli-service build` is clean.
+- Live server, Playwright at iPad Mini size: each demo's form grows and
+  closes as described; Execute folds the form and the Backup output lists
+  hidden fields as not sent; the guide opens with its picture; Rules'
+  File dropdown filled (28 entries) only once shown; Hello World looks as
+  before; the admin editor shows the new fields.
+
+**Still needs** the user's check on the NAS (iPad), and their existing
+runners on this image.
 
 ## Upstream Sync Status
 

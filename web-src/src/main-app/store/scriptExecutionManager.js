@@ -10,6 +10,7 @@ import scriptExecutor, {
     STATUS_INITIALIZING
 } from './scriptExecutor';
 import {parametersToFormData} from '@/main-app/store/mainStoreHelper';
+import {filterVisibleValues} from '@/main-app/utils/visibility';
 import axios from 'axios';
 import { saveParameterHistory } from '@/common/utils/parameterHistory';
 
@@ -126,7 +127,9 @@ export default {
             // Save parameter history when script is executed
             saveParameterHistory(scriptName, parameterValues);
 
-            const formData = parametersToFormData(parameterValues);
+            // visible_if: hidden fields keep their values in the form, but aren't sent
+            const formData = parametersToFormData(
+                filterVisibleValues(rootState.scriptConfig.parameters, parameterValues));
             formData.append('__script_name', scriptName);
 
             const executor = scriptExecutor(null, scriptName, parameterValues);

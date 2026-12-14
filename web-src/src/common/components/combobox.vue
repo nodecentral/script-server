@@ -26,7 +26,7 @@
       </option>
     </select>
 
-    <label :for="config.name">{{ config.name }}</label>
+    <label :for="config.name">{{ fieldLabel }}</label>
     <CircleSpinner v-if="loading" class="loading-spinner"/>
 
     <ComboboxSearch v-if="searchEnabled" ref="comboboxSearch" :comboboxWrapper="comboboxWrapper"/>
@@ -34,6 +34,7 @@
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import '@/common/materializecss/imports/select';
 import {
   addClass,
@@ -80,6 +81,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     searchEnabled() {
       return !this.disabled && (this.options.length > 10);
     },

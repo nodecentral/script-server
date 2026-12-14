@@ -4,17 +4,19 @@
             :id="elementId"
             ref="textArea"
             :required="config.required"
+            :placeholder="config.placeholder"
             :value="value"
             class="materialize-textarea"
             type="text"
             @input="textAreaChanged">
 
         </textarea>
-    <label :class="{ active: labelActive }" :for="elementId">{{ config.name }}</label>
+    <label :class="{ active: labelActive }" :for="elementId">{{ fieldLabel }}</label>
   </div>
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import '@/common/materializecss/imports/input-fields';
 import {isBlankString, isEmptyString, isNull} from '@/common/utils/common';
 
@@ -64,6 +66,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     elementId() {
       return this._uid;
     },

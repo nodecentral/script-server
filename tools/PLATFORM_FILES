@@ -27,6 +27,7 @@ scripts/lua_version_check.py
 # Categories (Settings tab, 3.1.0): edits conf/categories.json, which stays user content.
 scripts/manage_categories.py
 
+scripts/preload/form_demo_backup.py
 scripts/preload/import_from_gitea.py
 scripts/preload/motd.py
 scripts/preload/notify.py

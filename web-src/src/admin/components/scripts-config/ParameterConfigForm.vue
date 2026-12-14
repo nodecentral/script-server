@@ -55,6 +55,20 @@
             <TextArea :config="descriptionField" @error="handleError(descriptionField, $event)" class="col s12"
                       v-model="description"/>
     </div>
+    <div v-if="!constant" class="row">
+      <Textfield v-model="label" :config="labelField" class="col s4" @error="handleError(labelField, $event)"/>
+      <Textfield v-model="hint" :config="hintField" class="col s7 offset-s1" @error="handleError(hintField, $event)"/>
+    </div>
+    <div v-if="!constant" class="row">
+      <Textfield v-model="placeholder" :config="placeholderField" class="col s4"
+                 @error="handleError(placeholderField, $event)"/>
+      <Textfield v-model="section" :config="sectionField" class="col s3 offset-s1"
+                 @error="handleError(sectionField, $event)"/>
+    </div>
+    <div v-if="!constant" class="row">
+      <Textfield v-model="visibleIfText" :config="visibleIfFieldConfig" class="col s12"
+                 @error="handleError(visibleIfField, $event)"/>
+    </div>
     <div v-if="selectedType === 'int'" class="row">
       <Textfield v-model="min" :config="minField" class="col s5" @error="handleError(minField, $event)"/>
       <Textfield v-model="max" :config="maxField" class="col s6 offset-s1"
@@ -139,7 +153,7 @@ import ChipsList from '@/common/components/ChipsList';
 import Combobox from '@/common/components/combobox';
 import TextArea from '@/common/components/TextArea';
 import Textfield from '@/common/components/textfield';
-import {forEachKeyValue, isBlankString, isEmptyArray, isEmptyObject, isEmptyString} from '@/common/utils/common';
+import {forEachKeyValue, isBlankString, isEmptyArray, isEmptyObject, isEmptyString, isNull} from '@/common/utils/common';
 import ParameterSeparator from '@/main-app/components/scripts/ParameterSeparator.vue';
 import get from 'lodash/get';
 import Vue from 'vue';
@@ -151,6 +165,11 @@ import {
   defaultValueField,
   descriptionField,
   envVarField,
+  hintField,
+  labelField,
+  placeholderField,
+  sectionField,
+  visibleIfField,
   fileDirField,
   fileTypeField,
   maxField,
@@ -213,7 +232,11 @@ export default {
       recursive: 'file_recursive',
       fileType: 'file_type',
       stdinExpectedText: 'stdin_expected_text',
-      valuesUiMapping: 'values_ui_mapping'
+      valuesUiMapping: 'values_ui_mapping',
+      label: 'label',
+      hint: 'hint',
+      placeholder: 'placeholder',
+      section: 'section'
     };
 
     forEachKeyValue(simpleFields, (vmField, configField) => {
@@ -233,6 +256,11 @@ export default {
       noValue: null,
       required: null,
       description: null,
+      label: null,
+      hint: null,
+      placeholder: null,
+      section: null,
+      visibleIfText: null,
       min: null,
       max: null,
       max_length: null,
@@ -266,6 +294,11 @@ export default {
       requiredField,
       secureField,
       descriptionField,
+      labelField,
+      hintField,
+      placeholderField,
+      sectionField,
+      visibleIfField,
       minField,
       maxField: Object.assign({}, maxField),
       maxLengthField,
@@ -289,12 +322,34 @@ export default {
   },
 
   watch: {
+    visibleIfText(text) {
+      if (isNull(text) || (text.trim() === '')) {
+        if (this.value && this.value.hasOwnProperty('visible_if')) {
+          this.$delete(this.value, 'visible_if');
+        }
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && (typeof parsed === 'object') && !Array.isArray(parsed)) {
+          updateValue(this.value, 'visible_if', parsed);
+        }
+      } catch (e) {
+        // left as typed; the field shows it as invalid and the old rule stays
+      }
+    },
+
     value: {
       immediate: true,
       handler(config) {
         if (config) {
           this.name = config['name'];
           this.description = config['description'];
+          this.label = config['label'];
+          this.hint = config['hint'];
+          this.placeholder = config['placeholder'];
+          this.section = config['section'];
+          this.visibleIfText = config['visible_if'] ? JSON.stringify(config['visible_if']) : '';
           this.param = config['param'];
           this.envVar = config['env_var'];
           this.type = config['type'];
@@ -435,6 +490,16 @@ export default {
   },
 
   computed: {
+    visibleIfFieldConfig() {
+      // shows a parse error on the field itself; only valid JSON objects are saved
+      return Object.assign({}, visibleIfField, {
+        regex: {
+          pattern: '^\\s*$|^\\s*\\{[\\s\\S]*\\}\\s*$',
+          description: 'should be a JSON object, like {"action": "set"}'
+        }
+      });
+    },
+
     selectedType() {
       if (this.noValue || this.constant) {
         return null;
@@ -469,7 +534,11 @@ export default {
       return (this.selectedType === 'server_file') && (this.recursive);
     },
     updateUiFields() {
-      const newUiConfig = {}
+      // keep ui keys this form doesn't edit (e.g. "style": "buttons", 3.3.0), so saving a
+      // runner here never drops them
+      const newUiConfig = Object.assign({}, this.value['ui'] || {})
+      delete newUiConfig['width_weight']
+      delete newUiConfig['separator_before']
 
       if (this.uiWidthWeight) {
         newUiConfig['width_weight'] = parseInt(this.uiWidthWeight)

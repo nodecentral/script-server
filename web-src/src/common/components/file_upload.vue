@@ -12,13 +12,14 @@
            @change="updateValue"
            @focus="focused = true"/>
     <label :for="config.name" class="file-upload-field-label" v-bind:class="{ active: (value || focused) }">
-      {{ config.name }}</label>
+      {{ fieldLabel }}</label>
     <label :for="config.name" class="file-upload-field-value">{{ valueText }}</label>
     <label></label>
   </div>
 </template>
 
 <script>
+import {parameterLabel} from '@/common/utils/parameterLabel';
 import {getFileInputValue, isNull} from '@/common/utils/common';
 
 export default {
@@ -35,6 +36,10 @@ export default {
   },
 
   computed: {
+    fieldLabel() {
+      return parameterLabel(this.config);
+    },
+
     valueText() {
       if (isNull(this.value)) {
         return '';

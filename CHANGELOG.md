@@ -4,6 +4,25 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.3.0 — 2026-12-14
+
+- **Forms that grow as you answer.** A script's form can now start with just the first question
+  and show each next field only when your answers need it. Fields that don't apply stay out of
+  the way, and aren't sent to the script.
+- **Clearer fields.** Fields can have a proper label, a short hint underneath, and an (i) button
+  for the longer explanation (hovering still works on a computer). Short choices can be buttons,
+  and fields can be grouped under headings, with rarely used ones folded away.
+- **A Guide button.** A script can come with a guide that opens over the form, in tabs, with
+  pictures, instead of a long description at the top.
+- **More room for the output.** When you press Execute the form folds into one "Ran with" line,
+  so the output has the screen; tap it to change the form. Long descriptions fold behind
+  **More**, a banner can fold to its first line, and Execute stays at the bottom of the screen.
+  Under Execute, a short line says which field to fill in next.
+- **Try it:** Script Server › Form Demos has three demos (Backup, Field Types, Rules) that change
+  nothing and show what they received.
+- **Existing scripts look and work as before.** Nothing needs changing.
+- Updated scripting guide (SCRIPTING.md 2.32.0): "Presenting the form".
+
 ## 3.2.1 — 2026-11-25
 
 - **The image builds on the NAS again.** 3.2.0 stopped near the end of the build on the QNAP

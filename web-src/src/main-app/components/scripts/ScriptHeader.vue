@@ -3,6 +3,10 @@
     <h2 v-show="selectedScript" class="header">{{ selectedScript }}</h2>
     <ExecutionInstanceTabs/>
     <div class="spacer"></div>
+    <button v-if="hasGuide" class="button-guide btn-flat" title="Open the guide for this script" type="button"
+            @click="openGuide(null)">
+      <i class="material-icons">help_outline</i><span class="button-guide-text">Guide</span>
+    </button>
     <GiteaUpdateButton/>
     <button class="button-history btn btn-flat"
             @click="openParameterHistory"
@@ -10,6 +14,7 @@
       <i class="material-icons">history</i>
     </button>
     <ParameterHistoryModal ref="parameterHistoryModal" :scriptName="selectedScript" @use-parameters="handleUseParameters"/>
+    <ScriptGuidePanel :anchor="guideAnchor" :open="guideOpen" :scriptName="selectedScript" @close="guideOpen = false"/>
   </div>
 </template>
 
@@ -17,19 +22,50 @@
 import ExecutionInstanceTabs from '@/main-app/components/scripts/ExecutionInstanceTabs';
 import GiteaUpdateButton from '@/main-app/components/scripts/GiteaUpdateButton';
 import ParameterHistoryModal from '@/main-app/components/scripts/ParameterHistoryModal';
+import ScriptGuidePanel from '@/main-app/components/scripts/ScriptGuidePanel';
 import {mapState} from 'vuex';
 
 export default {
   name: 'ScriptHeader',
 
-  components: {ExecutionInstanceTabs, GiteaUpdateButton, ParameterHistoryModal},
+  components: {ExecutionInstanceTabs, GiteaUpdateButton, ParameterHistoryModal, ScriptGuidePanel},
+
+  data() {
+    return {
+      guideOpen: false,
+      guideAnchor: null
+    }
+  },
+
+  mounted() {
+    this.$root.$on('open-script-guide', this.openGuide);
+  },
+
+  beforeDestroy() {
+    this.$root.$off('open-script-guide', this.openGuide);
+  },
+
+  watch: {
+    selectedScript() {
+      this.guideOpen = false;
+    }
+  },
+
   computed: {
+    ...mapState('scriptConfig', {
+      hasGuide: state => !!(state.scriptConfig && state.scriptConfig.hasHelp)
+    }),
     ...mapState('scripts', {
       selectedScript: 'selectedScript'
     }),
     ...mapState('executions', ['currentExecutor', 'executors'])
   },
   methods: {
+    openGuide(anchor) {
+      this.guideAnchor = anchor || null;
+      this.guideOpen = true;
+    },
+
     openParameterHistory() {
       this.$refs.parameterHistoryModal.open();
     },
@@ -45,6 +81,28 @@ export default {
 </script>
 
 <style scoped>
+.button-guide {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 12px;
+  margin-right: 4px;
+  border-radius: 20px;
+  color: var(--primary-color);
+  text-transform: none;
+}
+
+.button-guide i {
+  font-size: 20px;
+}
+
+@media (max-width: 600px) {
+  .button-guide-text {
+    display: none;
+  }
+}
+
 .script-header {
   display: flex;
   align-items: center;
