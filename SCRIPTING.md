@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.32.1
+Version: 2.33.0
 Last updated: 2026-12-14
 
 This is the **focused** convention doc for any Claude session writing
@@ -186,8 +186,10 @@ Every runner should say where it belongs:
   Uncategorised, and it still shows up.
 - **A group named `Overview` is always listed first** in its category
   (Script Server 2.4.0+; any case, exact name). Use it for a category's
-  landing page. **Every repo's category needs one** (see "What an
-  Overview runner should contain" below).
+  landing page. **Every repo's category needs one, and it is the first
+  entry in the category**: put only the `<Category> Overview` runner in
+  that group, so it is the first thing anyone sees on opening the
+  category (see "What an Overview runner should contain" below).
   Don't number or prefix group names (`(0) Overview`) to force an order;
   that text shows in the sidebar.
 
@@ -204,8 +206,10 @@ ss_finance_management's Finance Overview. Reference: health's
 `scripts/health_overview.py`, `preload/health_overview.py` and
 `shared/health_status.py`.
 
-One runner, group `Overview`, named `<Category> Overview`,
-`output_format: html_iframe`:
+One runner, group `Overview` (and nothing else in that group, so it is
+the category's first entry), named `<Category> Overview`,
+`output_format: html_iframe`, with a guide (`help`, item 7) and a preload
+(item 1):
 
 1. **Preload banner:** one line, e.g. `3 to do · newest data 2 days old`.
    Read-only, under a second, no network calls: it runs every time
@@ -238,13 +242,46 @@ One runner, group `Overview`, named `<Category> Overview`,
    trends, worked out from the same sources.
 6. **Help tab:** the category's groups and what each is for, which runner
    to use when ("new statement arrived → Import statements"), and a
-   glossary of the category's own terms.
-7. **Optional, a "process new data" step** (a parameter, default on): file
+   glossary of the category's own terms. Keep it short and point to the
+   Guide button; it is the fallback on a server older than 3.3.0, which
+   has no guide.
+7. **A visual user guide for the whole category** (Script Server 3.3.0+,
+   required): `"help": "help/<category>_overview.md"` on the Overview
+   runner, opened with the Guide button over the page (see "The guide"
+   under Presenting the form). It explains what the category's runners
+   set out to achieve together, not one script:
+   - **"What this category does"** first: the goal in two or three
+     sentences, then **a picture of the flow**: data in → the runners
+     and groups that handle it → what comes out (the Overview's figures,
+     reports, files). One diagram, groups as boxes, arrows for the order
+     things are run in, the folders or services each box uses.
+   - **"Getting started"**: the first-time steps in order (secrets,
+     folders, first import), each naming the runner and its group.
+   - **One tab per group**, `Overview` and each `Tools · <area>` in
+     sidebar order: what the group is for, each of its runners in a line
+     (what it does, when to run it, whether it changes anything), and a
+     screenshot of a typical result where it helps.
+   - **"Glossary"** last.
+
+   Draw the pictures as png, jpg, gif or webp (the only types served), in
+   `scripts/help/<category>_overview/`, e.g. an HTML or SVG drawing
+   screenshotted to png, and keep the drawing's source next to it so the
+   next change can redraw it rather than patch pixels. Keep text out of
+   the picture that the tab already says, and update the picture when a
+   group or runner is added, moved or retired.
+8. **Optional, a "process new data" step** (a parameter, default on): file
    and import whatever is waiting before drawing the page, with streamed
    progress (a spinner, then ✓ or ✗ per step, see Output Formats) and a
    "Just processed" summary.
-8. **Optional, an extra tab only while files need a decision** (e.g. an
+9. **Optional, an extra tab only while files need a decision** (e.g. an
    Inbox): what each file contains and what to do with it.
+
+If the Overview's checks are quick (a few seconds, no network calls)
+and it has no fields besides item 8's switch, its preload can run the
+Overview itself with processing off, instead of the one-line banner, so
+the whole page shows on opening with no Execute (see "Which scripts get
+a preload" under Preload Scripts). Execute then only processes new data
+and redraws. A preload must never file or import anything.
 
 The tabs are the page's own HTML/JS; Script-Server has no tab feature for
 output. Never block: a missing source is a Next action, not a failed run.
@@ -1415,6 +1452,55 @@ common they are:
    the logic. Only safe when the reused script has no required
    arguments, no stdin, and is side-effect-free.
 
+### Which scripts get a preload
+
+**Every key script has one.** A key script is one the category depends
+on or one people use regularly: its Overview, anything that needs a
+secret, a mounted folder or another service, and the main import, sync
+and report runners. Its banner says, before anyone fills in the form:
+- whether it can run: each secret, folder and service it needs, with a
+  link to the fix (`missing_secret_banner_html()` for secrets);
+- the context for this run: when it last ran, how old the newest data
+  is, how much is waiting (`4 statements waiting to import`).
+
+Small demos and one-off tools can skip it.
+
+**A script with few or no fields runs itself in its preload, so nobody
+has to press Execute.** When a script only reads and reports (a
+dashboard, viewer, status page or report), and it has no fields or every
+field has a sensible default, the preload is the script itself with
+those defaults (case 2 above). The result is on screen when the page
+opens; the form and Execute stay for a different choice or a refresh.
+
+```json
+"preload_script": {
+  "script": "python3 /app/scripts/library_report.py --preload",
+  "output_format": "html_iframe"
+}
+```
+
+- **Only for read-only scripts.** The preload runs every time anyone
+  opens the page, with no confirmation. A script that writes, moves or
+  deletes anything, imports, sends a notification, or calls a paid or
+  rate-limited API never runs as its own preload. Its preload shows what
+  it would do instead, if that is cheap to work out (`12 files would be
+  renamed`).
+- **No field values reach a preload**, so the script falls back to its
+  own defaults when an argument is missing, and those match the runner's
+  `default`s. Use one flag (`--preload`) for anything that must differ,
+  e.g. skipping a slow section or giving the output a "Change the
+  options below and press Execute for another view" line. Never pass a
+  different set of defaults in the preload command.
+- **A few seconds at most.** Everyone waits for it on every visit. If the
+  result takes longer, Execute saves it (in `/app/data/<subject>/`) and
+  the preload shows the saved copy with its age (`from 2 hours ago,
+  press Execute to refresh`), never a fresh slow run.
+- Use the script's own `output_format`, so the banner and an Execute
+  result look the same, and leave `collapsed` off: the banner is the
+  result.
+- Catch its own errors and print a readable line (`Can't read
+  /app/media/music: share not mounted?`) instead of a traceback.
+
 -----
 
 ## Asking for Input While a Script Runs
@@ -1854,6 +1940,14 @@ result overwrite a vendor already known for that MAC.
 
 ## Avoid
 
+- A category without a `<Category> Overview` as its first entry (alone in
+  group `Overview`), or an Overview without a visual guide (`help`) for
+  the category's runners and groups
+- A key script with no preload, or a read-only script with few or no
+  fields that makes the user press Execute to see its result (run it as
+  its own preload)
+- Running a script that changes anything as its own preload: it runs on
+  every page open, with no confirmation
 - Writing to a user's library without a trial, a journal and a read-back of
   every file (see Writing to users' files under Storage), or trusting
   `exiftool -P` to keep the modified time exactly

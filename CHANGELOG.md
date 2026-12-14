@@ -39,6 +39,9 @@ the sidebar. Newest first.
   folders are ever run by an older server, it runs paused schedules.
 - Updated scripting guide (SCRIPTING.md 2.32.1): "Presenting the form"; categories are edited in
   Settings › Customisation.
+- Updated scripting guide (SCRIPTING.md 2.33.0): every category starts with its Overview and
+  has a visual guide to what its runners do together; key scripts get a banner, and a read-only
+  script with few or no fields shows its result as soon as it's opened, without Execute.
 
 ## 3.2.1 — 2026-11-25
 

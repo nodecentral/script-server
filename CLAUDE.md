@@ -163,7 +163,12 @@ marked `Done` / `Next` / `Needs attention` / `Not possible yet` /
 or saying the fix isn't built yet, and Next actions on top; a "What the
 data tells us" tab; a Help tab (groups, what to run when, glossary).
 Check-and-fix runners go in `Tools · <area>` groups named after the
-tiles. Learned from ss_health_management's Health Overview (2026-11-15:
+tiles. Since SCRIPTING.md 2.33.0 (2026-12-14, the user's call): the
+Overview is alone in its group, so it is the category's first entry, and
+it carries a visual guide (`help`, the 3.3.0 Guide) to what the
+category's runners achieve together: the goal and a flow picture, getting
+started, one tab per group, glossary. The Help tab stays as the short
+fallback for servers older than 3.3.0, which have no Guide button. Learned from ss_health_management's Health Overview (2026-11-15:
 its readiness tab caught an unmounted data folder, an unimported export
 and unfiled files on first use) and ss_finance_management's
 `docs/PRESENTATION.md`, which Photos had never seen because it lived
@@ -1746,6 +1751,21 @@ not case 2.
    standalone actually shows. Only safe when the reused script is already
    preload-compatible on its own merits (no required arguments, no stdin,
    side-effect-free) — true here since Secrets Viewer is read-only by design.
+
+### Which scripts get a preload (SCRIPTING.md 2.33.0)
+
+The user's call, 2026-12-14: **every key script has a preload** (its
+Overview, anything needing a secret, folder or service, the main
+import/sync/report runners), saying whether it can run and the context
+for this run. And **a read-only script with few or no fields runs itself
+as its preload** (case 2), so its result is there on opening with no
+Execute. Why the limits in SCRIPTING.md: `_send_preload_script` runs
+`run_preload_script()` on every config websocket open, i.e. every page
+visit, with no confirmation and no field values (`process_invoker.invoke`
+of the bare command). So only read-only scripts, falling back to their
+own defaults (matching the runner's), a few seconds at most (else show a
+copy saved by Execute, with its age), and never one that writes,
+imports, notifies or calls a paid API.
 
 -----
 
