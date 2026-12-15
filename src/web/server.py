@@ -29,7 +29,7 @@ from config.category_service import CategoryService, default_categories_file, to
 from execution.execution_service import ExecutionService
 from execution.logging import ExecutionLoggingService, InvalidCursorException
 from features import gitea_origin
-from features import customisation
+from features import admin_tools, customisation
 from features.customisation import AppearanceService, InvalidCustomisationException, shipped_theme_file, \
     default_icon_file
 from features.file_download_feature import FileDownloadFeature
@@ -1132,6 +1132,65 @@ class AdminScheduleRunEndpoint(BaseRequestHandler):
         self.write(json.dumps({'executionId': execution_id}))
 
 
+# --- Settings: Import from Gitea, Secrets Manager and Install Package pages (3.6.0) ---
+
+class AdminToolEndpoint(BaseRequestHandler):
+    """Runs an admin_tools call off the IOLoop; a failure is a JSON {"error": message}."""
+
+    async def respond(self, func, *args):
+        try:
+            result = await run_off_ioloop(func, *args)
+        except admin_tools.AdminToolError as e:
+            self.set_status(e.status)
+            self.write(json.dumps({'error': str(e)}))
+            return
+        self.write(json.dumps(result))
+
+
+class AdminGiteaEndpoint(AdminToolEndpoint):
+    @requires_admin_rights
+    async def get(self):
+        await self.respond(admin_tools.gitea_page, self.application.category_service)
+
+
+class AdminGiteaDefaultTokenEndpoint(AdminToolEndpoint):
+    @requires_admin_rights
+    async def put(self):
+        await self.respond(admin_tools.set_default_gitea_token, _read_json_body(self).get('key'))
+
+
+class AdminSecretsEndpoint(AdminToolEndpoint):
+    @requires_admin_rights
+    async def get(self):
+        await self.respond(admin_tools.secrets_page)
+
+    @requires_admin_rights
+    async def put(self):
+        body = _read_json_body(self)
+        audit = get_audit_name_from_request(self)
+        LOGGER.info('%s set secret %s.%s on the Secrets page', audit, body.get('product'), body.get('key'))
+        await self.respond(admin_tools.set_secret, body)
+
+    @requires_admin_rights
+    async def delete(self):
+        product = self.get_argument('product', '')
+        key = self.get_argument('key', '')
+        LOGGER.info('%s deleted secret %s.%s on the Secrets page', get_audit_name_from_request(self), product, key)
+        await self.respond(admin_tools.delete_secret, product, key)
+
+
+class AdminSecretTestEndpoint(AdminToolEndpoint):
+    @requires_admin_rights
+    async def post(self):
+        await self.respond(admin_tools.test_secret, _read_json_body(self).get('product'))
+
+
+class AdminPackagesEndpoint(AdminToolEndpoint):
+    @requires_admin_rights
+    async def get(self):
+        await self.respond(admin_tools.packages_page)
+
+
 _model_load_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='model-load')
 
 
@@ -1247,6 +1306,11 @@ def init(server_config: ServerConfig,
                 (r'/admin/customisation/appearance', AdminAppearanceEndpoint),
                 (r'/admin/customisation/theme', AdminThemeEndpoint),
                 (r'/admin/customisation/app-icon', AdminAppIconEndpoint),
+                (r'/admin/tools/gitea', AdminGiteaEndpoint),
+                (r'/admin/tools/gitea/default-token', AdminGiteaDefaultTokenEndpoint),
+                (r'/admin/tools/secrets', AdminSecretsEndpoint),
+                (r'/admin/tools/secrets/test', AdminSecretTestEndpoint),
+                (r'/admin/tools/packages', AdminPackagesEndpoint),
                 (r'/admin/schedules', AdminSchedulesEndpoint),
                 (r'/admin/schedules/([^/]+)', AdminScheduleEndpoint),
                 (r'/admin/schedules/([^/]+)/form', AdminScheduleFormEndpoint),

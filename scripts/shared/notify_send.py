@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: shared/notify_send.py
-# Version: 1.2.0
+# Version: 1.2.1
 # Description: Send a notification from any script, through Pushover, Prowl or email
 #              (shared/email_send.py), whichever is set up in the Secrets Store. Platform file (tools/PLATFORM_FILES): shipped by
 #              Script-Server and refreshed on every start, so don't copy it into a sibling repo.
@@ -276,8 +276,8 @@ def send_detailed(title, message, priority=0, url='', service=None, purpose='',
             for product, key in SERVICES[s]:
                 if get_secret(product, key, purpose) is None:
                     missing.append(f'"{dropdown_entry_label(product, key)}"')
-        raise NotifyError('no notification service is set up - in Secrets Manager, pick '
-                          + ' / '.join(missing) + ' from the Entry dropdown and set the value')
+        raise NotifyError('no notification service is set up - in Secrets Manager, tap '
+                          + ' / '.join(missing) + ' (under Needs a value) and type the value')
 
     if service in (None, '', 'auto'):
         ready = ready[:1]

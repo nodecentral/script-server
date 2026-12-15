@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: motd.py
-# Version: 3.0.0
+# Version: 3.0.1
 # Description: MOTD - the container's vital signs (uptime, load, memory, disk, folders) and a
 #              check of every runner under conf/runners: does its script, banner (preload)
 #              script and guide exist? Grouped as in the sidebar, groups with a problem open.

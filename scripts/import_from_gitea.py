@@ -314,8 +314,8 @@ def clone_repo(gitea_url, owner, repo, branch, token, clone_dir):
     if result.returncode != 0:
         print(result.stderr.replace(token, '***') if token else result.stderr, file=sys.stderr)
         if 'could not read Username' in result.stderr or 'Authentication failed' in result.stderr:
-            raise ImportFailed('This repo needs a Gitea access token - pick "gitea | TOKEN" from Secrets '
-                               'Manager\'s Entry dropdown and set it, or fill in One-off token under Advanced '
+            raise ImportFailed('This repo needs a Gitea access token - tap "gitea | TOKEN" in Secrets '
+                               'Manager and type it, or fill in One-off token under Advanced '
                                '(Gitea > Settings > Applications > Generate New Token, needs read '
                                'access to the repo).')
         raise ImportFailed('Clone failed - check the URL, branch, credentials, and that this Gitea '

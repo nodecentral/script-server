@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: shared/script_server_status.py
-# Version: 1.1.0
+# Version: 1.2.0
 # Description: Works out the state of Script Server's own category for the Script Server
 #              Overview, one tile per area (Secrets, Notifications, Storage, Scripts,
 #              Dependencies, Settings), each step marked Done / Next / Needs attention /
@@ -282,7 +282,7 @@ def secrets_tile():
         names = ', '.join(secrets_store.dropdown_entry_label(p, k) for p, k, _, _ in requested[:4])
         more = f' and {len(requested) - 4} more' if len(requested) > 4 else ''
         tile.add(NEXT, f'{plural(len(requested), "secret")} a script asked for, not set yet',
-                 f'Pick each in Secrets Manager\'s Entry dropdown and type its value: {names}{more}.',
+                 f'Tap each in Secrets Manager (under Needs a value) and type its value: {names}{more}.',
                  settings_link('Secrets Manager'), 'Open Secrets Manager')
     elif count:
         tile.add(DONE, 'Every secret a script asked for is set')
@@ -445,7 +445,7 @@ def scripts_tile(now=None):
     if sources:
         newest = max((parse_time(s.get('imported_at')) for s in sources), default=None, key=lambda t: t or now)
         tile.add(DONE, f'{plural(len(sources), "repo")} imported from Gitea, newest {age_text(newest, now)}',
-                 'Each imported script\'s header has an update button. Import from Gitea\'s banner shows '
+                 'Each imported script\'s header has an update button. Import from Gitea shows '
                  'which repos have newer changes.',
                  settings_link('Import from Gitea'), 'Open Import from Gitea')
     elif gitea_ready:

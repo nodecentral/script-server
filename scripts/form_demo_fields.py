@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: form_demo_fields.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Form demo (Script Server 3.3.0): every kind of input with a label, hint,
 #              placeholder and (i) description. Prints what it received and changes nothing.
 #              Run standalone: ./form_demo_fields.py

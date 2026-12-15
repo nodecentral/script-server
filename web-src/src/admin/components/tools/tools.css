@@ -1,0 +1,340 @@
+/* The visual Settings pages (Import from Gitea, Secrets Manager, Install Package; 3.6.0).
+   Same card look as Customisation. */
+.tool-page {
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--background-color);
+  color: var(--font-color-main);
+}
+
+.tool-content {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+
+.tool-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 4px;
+}
+
+.tool-title {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 400;
+}
+
+.tool-form-link {
+  margin-left: auto;
+  font-size: 0.9em;
+  color: var(--primary-color);
+}
+
+.tool-lead {
+  margin: 0 0 14px;
+  color: var(--font-color-medium);
+  line-height: 1.45;
+}
+
+.tool-panel {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--background-color-high-emphasis, var(--background-color));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.tool-panel.problem {
+  border-left: 4px solid #D81B60;
+}
+
+.tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.tool-muted {
+  color: var(--font-color-medium);
+}
+
+.tool-mono {
+  font-family: monospace;
+  font-size: 0.95em;
+}
+
+.tool-error {
+  color: #D32F2F;
+  white-space: pre-wrap;
+}
+
+.tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--outline-color);
+  border-radius: 18px;
+  background: none;
+  color: var(--font-color-main);
+  font-size: 0.95em;
+  cursor: pointer;
+}
+
+.tool-chip.selected {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: var(--font-on-primary-color-main);
+}
+
+.tool-chip .count {
+  opacity: 0.75;
+}
+
+.tool-chip .material-icons {
+  font-size: 18px;
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.tool-group-heading {
+  margin: 20px 0 8px;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--font-color-medium);
+}
+
+.tool-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-color);
+  background: var(--background-color-high-emphasis, var(--background-color));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  min-width: 0;
+}
+
+.tool-tile.attention {
+  border-color: #D81B60;
+}
+
+.tool-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.tool-tile-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--primary-color);
+  color: var(--font-on-primary-color-main);
+  font-size: 26px;
+}
+
+.tool-tile-icon .category-icon {
+  width: 28px;
+  height: 28px;
+  font-size: 28px;
+  line-height: 28px;
+}
+
+.tool-tile-icon.plain {
+  background: var(--surface-color);
+  color: var(--font-color-main);
+}
+
+.tool-tile-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-tile-name {
+  font-size: 1.1rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-tile-sub {
+  font-size: 0.85em;
+  color: var(--font-color-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-tile-text {
+  margin: 0;
+  color: var(--font-color-main);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tool-tile-meta {
+  font-size: 0.85em;
+  color: var(--font-color-medium);
+}
+
+.tool-status {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
+.tool-status .material-icons {
+  font-size: 16px;
+}
+
+.tool-status.ok {
+  background: rgba(104, 159, 56, 0.15);
+  color: #33691E;
+}
+
+.tool-status.todo {
+  background: rgba(216, 27, 96, 0.1);
+  color: #AD1457;
+}
+
+.tool-status.new {
+  background: rgba(25, 118, 210, 0.1);
+  color: #1565C0;
+}
+
+.tool-status.neutral {
+  background: var(--surface-color);
+  color: var(--font-color-medium);
+}
+
+.tool-tile-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--primary-color);
+  color: var(--font-on-primary-color-main);
+  font-size: 0.95em;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tool-button.secondary {
+  border: 1px solid var(--outline-color);
+  background: none;
+  color: var(--primary-color);
+}
+
+.tool-button.danger {
+  border: 1px solid #D32F2F;
+  background: none;
+  color: #D32F2F;
+}
+
+.tool-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tool-button .material-icons {
+  font-size: 18px;
+}
+
+.tool-result {
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+.tool-result.ok {
+  color: #33691E;
+}
+
+.tool-result.failed {
+  color: #C62828;
+}
+
+.tool-result a {
+  margin-left: 6px;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.tool-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tool-spin 0.8s linear infinite;
+}
+
+@keyframes tool-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tool-details summary {
+  cursor: pointer;
+  color: var(--font-color-medium);
+}
+
+.tool-page input.tool-input {
+  height: 2.4em;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--outline-color);
+  border-radius: 6px;
+  box-sizing: border-box;
+  background: var(--background-color);
+  color: var(--font-color-main);
+}
+
+.tool-page input.tool-input:focus {
+  border-color: var(--primary-color);
+  box-shadow: none;
+}

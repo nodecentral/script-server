@@ -1,9 +1,9 @@
 {
-  "_version": "1.2.0",
+  "_version": "1.2.1",
   "name": "Download Image",
+  "summary": "Downloads an image from a web address and shows it.",
   "category": "Script Server",
   "group": "Demo",
-  "description": "Downloads an image from a URL into /app/data and displays it inline.",
   "script_path": "download_image.py",
   "working_directory": "/app/scripts",
   "output_files": [

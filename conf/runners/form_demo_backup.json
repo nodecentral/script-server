@@ -1,11 +1,11 @@
 {
-  "_version": "1.0.0",
+  "_version": "1.0.1",
   "name": "Form Demo: Backup",
+  "summary": "A pretend backup form that grows as you choose. It changes nothing.",
+  "description": "The script prints exactly what it received, so you can check a hidden field is never sent.",
+  "help": "help/form_demo_backup.md",
   "category": "Script Server",
   "group": "Form Demos",
-  "summary": "A pretend backup form that grows as you choose. It changes nothing.",
-  "description": "Shows the 3.3.0 form features together: the form starts with one question, and each answer adds only the fields it needs (visible_if). Fields sit in sections, short choices are buttons, rarely used options fold away under Advanced, and the banner above folds to one line. The script prints exactly what it received, so you can check that a field the form hid is never sent. Open the Guide for a walk-through.",
-  "help": "help/form_demo_backup.md",
   "script_path": "form_demo_backup.py",
   "working_directory": "/app/scripts",
   "preload_script": {

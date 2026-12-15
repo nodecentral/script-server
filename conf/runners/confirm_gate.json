@@ -1,9 +1,9 @@
 {
-  "_version": "1.2.1",
+  "_version": "1.2.2",
   "name": "Confirm Gate (template)",
+  "summary": "A template for scripts that must ask before changing anything.",
   "category": "Script Server",
   "group": "Demo",
-  "description": "Reusable typed-confirmation safety-gate template for destructive/impactful admin scripts.",
   "script_path": "confirm_gate.lua",
   "working_directory": "/app/scripts",
   "preload_script": {

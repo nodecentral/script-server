@@ -1,6 +1,6 @@
 #!/usr/bin/env lua
 -- Name: terminal_colors.lua
--- Version: 1.2.1
+-- Version: 1.2.2
 -- Description: Demonstrates ANSI colour/style codes as rendered by
 --              Script-Server's "terminal" output format. Run standalone
 --              (lua5.1 terminal_colors.lua) or from Script-Server.

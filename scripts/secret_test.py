@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: secret_test.py
-# Version: 1.2.0
+# Version: 1.3.0
 # Description: Test a Secret - tries a secret from the Secrets Store against its real service and
 #              shows what came back: a reply from an AI model, a live share price, the latest
 #              inflation figure, your Paperless library, your Gitea repos, a notification on
@@ -605,7 +605,7 @@ def card_html(product, result, missing, seconds):
         return (f'<div class="card unset"><span class="badge">NOT SET</span>'
                 f'<div class="name">{ICONS[group]} {e(label)}</div>'
                 f'<div class="meta">In <a href="{e(secrets_manager_link())}" target="_top">Secrets '
-                f'Manager</a>, pick {picks} from the Entry dropdown and set it.</div></div>')
+                f'Manager</a>, tap {picks} (under Needs a value) and type it.</div></div>')
     state, badge = (('ok', 'OK') if result.ok and result.verified
                     else ('unverified', 'UNVERIFIED') if result.ok else ('fail', 'FAILED'))
     parts = [f'<div class="card {state}"><span class="badge">{badge}</span>',
@@ -627,6 +627,26 @@ def move_class(value):
     return ' class="up"' if text.startswith('▲') else ' class="down"' if text.startswith('▼') else ''
 
 
+def catalogue():
+    """{product: {label, group, icon, keys}} for every product with a test (Secrets page)."""
+    return {p: {'label': label, 'group': group, 'icon': ICONS.get(group, ICONS['Other']), 'keys': keys}
+            for p, (label, group, keys, _c) in all_checks().items()}
+
+
+def print_json_result(opts, checks):
+    if opts.secret not in checks:
+        print(json.dumps({'product': opts.secret, 'error': 'no test for this product'}), flush=True)
+        return 2
+    product, result, missing, seconds = run_check(opts.secret, opts)
+    out = {'product': product, 'missing': missing, 'seconds': round(seconds, 2)}
+    if result is not None:
+        out.update({'ok': result.ok, 'verified': result.verified, 'headline': result.headline,
+                    'facts': [[str(k), str(v)] for k, v in result.facts],
+                    'quote': result.quote, 'warning': result.warning})
+    print(json.dumps(out), flush=True)
+    return 0 if result is not None and result.ok else 1
+
+
 def parse_args():
     env = os.environ.get
     p = argparse.ArgumentParser(description='Test a secret from the Secrets Store against its service.')
@@ -636,6 +656,8 @@ def parse_args():
     p.add_argument('--choices', action='store_true', help='print the dropdown lines and exit')
     p.add_argument('--testable', action='store_true',
                    help='print {product: [keys]} for every product with a test, as JSON, and exit')
+    p.add_argument('--json', action='store_true',
+                   help='test one product (--secret) and print the result as JSON (Secrets page)')
     p.add_argument('--symbol', default=env('PARAM_SYMBOL', DEFAULT_SYMBOL))
     p.add_argument('--prompt', default=env('PARAM_PROMPT', DEFAULT_PROMPT))
     p.add_argument('--ask-ai', default=env('PARAM_ASK_AI', 'yes'), choices=['yes', 'no'])
@@ -658,6 +680,8 @@ def main():
         print(json.dumps({p: keys for p, (_l, _g, keys, _c) in all_checks().items()}), flush=True)
         return 0
     checks = all_checks()
+    if opts.json:
+        return print_json_result(opts, checks)
     if opts.secret != 'all' and opts.secret not in checks:
         print(f'No test for "{html.escape(opts.secret)}": a script registering it can give a sample URL '
               '(see SCRIPTING.md, Secrets). Tests exist for: all, '

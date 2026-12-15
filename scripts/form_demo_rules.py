@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: form_demo_rules.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Form demo (Script Server 3.3.0): one field for each kind of visible_if rule, with
 #              the rule written in the field's hint. Prints what it received and changes nothing.
 #              Run standalone: ./form_demo_rules.py

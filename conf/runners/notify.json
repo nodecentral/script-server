@@ -1,9 +1,10 @@
 {
-  "_version": "1.8.0",
+  "_version": "1.8.1",
   "name": "Send Notification",
+  "summary": "Send or test a notification by Pushover, Prowl or email.",
+  "help": "help/notifications.md",
   "category": "Script Server",
   "group": "Tools · Notifications",
-  "description": "Sends (or tests) a notification via Pushover, Prowl, email or all of them. The banner shows which are set up in Secrets Manager and, for Pushover, your devices. Only the fields for the service you pick are shown. Other scripts send their own alerts with the shared notify_send.py helper, and polished HTML reports with email_send.py (see SCRIPTING.md).",
   "script_path": "notify.py",
   "working_directory": "/app/scripts",
   "output_format": "terminal",

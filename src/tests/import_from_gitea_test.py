@@ -181,6 +181,9 @@ class ImportFromGiteaTest(unittest.TestCase):
             runner = json.load(f)
         params = {p['name']: p for p in runner['parameters']}
         self.assertEqual(['one', 'installed', 'all'], params['which']['values'])
+        # The Import from Gitea page (GiteaPage.vue WHICH_LABELS) starts runs with these labels
+        self.assertEqual({'one': 'One repo', 'installed': 'Update all installed', 'all': 'Install all'},
+                         params['which']['values_ui_mapping'])
         for name in ('repo', 'manual_repo', 'branch'):
             self.assertEqual({'which': 'one'}, params[name]['visible_if'])
         # The one-tap update button posts these names: keep them

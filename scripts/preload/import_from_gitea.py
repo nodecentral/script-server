@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: preload/import_from_gitea.py
-# Version: 2.3.0
+# Version: 2.4.0
 # Description: preload_script for conf/runners/import_from_gitea.json - checks whether a Gitea
 #              URL and token are configured in the Secrets Store before the form even loads. With
 #              no URL, or no token, shows secrets_store.missing_secret_banner_html()'s themed
@@ -191,13 +191,17 @@ def main():
         return
 
     # The same token the form's Gitea Token field pre-selects (its default script)
-    key, _updated_at = most_recent_gitea_token()
+    try:
+        from gitea_client import default_gitea_token
+        key, _updated_at = default_gitea_token()
+    except ImportError:
+        key, _updated_at = most_recent_gitea_token()
     token = get_secret('gitea', key)
     choice_note = ''
     if len(tokens) > 1:
         others = html.escape(', '.join(f'gitea.{k}' for k, _ in tokens if k != key))
-        choice_note = (f' It is the most recently set of {len(tokens)} stored tokens and is '
-                       f'pre-selected below - switch to {others} under Advanced, Gitea token, if needed.')
+        choice_note = (f' It is the default of {len(tokens)} stored tokens (change the default on '
+                       f'the Import from Gitea page; {others} can also be picked under Advanced).')
 
     try:
         username = get_authenticated_user(gitea_url, token)

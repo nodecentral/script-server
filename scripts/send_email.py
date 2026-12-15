@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: send_email.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Send Email - sends an email through the SMTP account in the Secrets Store:
 #              either a message you type, or the last output of any script, laid out as a
 #              report (an HTML page stays as it was; terminal output is shown as text, without

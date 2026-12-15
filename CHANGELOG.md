@@ -4,16 +4,30 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
-## 3.5.1 — 2026-12-15
+## 3.6.0 — 2026-12-15
 
-- **Import from Gitea only shows Script Server repos.** A repo counts when it has a `runners/`
-  folder. The banner lists those with a one-line count (up to date, newer changes, not
-  imported) and folds the rest into a line you can open. The Repo dropdown lists only them, and
-  *Install all* no longer downloads the others to find out. A repo you already imported is
-  always shown.
-- **A tidier Import from Gitea form.** Which repos comes first, then Repo, Branch and
-  **Apply changes** (off is a preview). The token choice, a typed repo and a one-off token are
-  in a folded Advanced section. Leave Branch blank for the repo's default branch.
+(3.5.1 was never built; its changes are included here.)
+
+- **Import from Gitea is a page of tiles.** Each Script Server repo has its own tile, with its
+  category's icon, a one-line description, how many scripts it has and whether it's installed,
+  up to date or has newer changes. Tap **Install** or **Update**, or **Preview** to see what
+  would change first. Filters show what has updates, what's installed and what isn't, and
+  *Update all installed* / *Install all* are one tap each. Repos that aren't Script Server repos
+  are left out (a repo counts when it has a `runners/` folder).
+- **No token question.** The Gitea token in Secrets Manager is used automatically. If you've
+  stored more than one, the page shows them and you tap one to make it the default (★). The
+  old form is still there, with its rarely used fields folded under Advanced.
+- **Secrets Manager is a page of cards.** One card per product, opening on what still needs a
+  value. Tap a key, type the value, Save. **Test** tries the key right there; Delete removes
+  one. A secret no script asks for can still be added at the bottom.
+- **Install Package is a page of tiles** too: what can be installed, what's installed, and
+  what's already in the image, with search and an Install button on each.
+- **Shorter pages, a guide for the detail.** Every runner now opens with one line on what it
+  does; the explanations moved into its **Guide**, which most Tools and every Settings tab now
+  have.
+- Messages that ask for a secret now say to tap it under **Needs a value** in Secrets Manager.
+- Updated scripting guide (SCRIPTING.md 2.36.0): keep a runner's own text short and put the
+  detail in its guide.
 
 ## 3.5.0 — 2026-12-15
 

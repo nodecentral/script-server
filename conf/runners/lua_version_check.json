@@ -1,9 +1,10 @@
 {
-  "_version": "1.1.0",
+  "_version": "1.1.1",
   "name": "Lua Version Check",
+  "summary": "Do the Lua scripts here run on both Lua 5.1 and 5.4? Read-only.",
+  "help": "help/script_checks.md",
   "category": "Script Server",
   "group": "Tools · Scripts",
-  "description": "For every Lua script installed here: does it run on Script Server 2 (Lua 5.1) and Script Server 3 (Lua 5.4), what to change if not, and which imported repo it came from. Read-only. The banner is the check itself; Execute checks again, can list every file, and updates the Script Server Overview.",
   "script_path": "lua_version_check.py",
   "working_directory": "/app/scripts",
   "output_format": "terminal",

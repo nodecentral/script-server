@@ -1,9 +1,10 @@
 {
-  "_version": "3.0.0",
+  "_version": "3.0.1",
   "name": "MOTD",
+  "summary": "The container's vital signs, and a check that every runner's files exist.",
+  "help": "help/script_checks.md",
   "category": "Script Server",
   "group": "Tools · Scripts",
-  "description": "The container's vital signs (uptime, load, memory, free space, folders) and a check of every runner: does its script, banner script and guide exist? Shown as soon as the page opens; Execute checks again.",
   "script_path": "motd.py",
   "working_directory": "/app/scripts",
   "output_format": "html_iframe",

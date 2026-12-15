@@ -1,10 +1,10 @@
 {
-  "_version": "1.0.0",
+  "_version": "1.0.1",
   "name": "Send Email",
+  "summary": "Email a message, or the last output of any script as a report.",
+  "help": "help/notifications.md",
   "category": "Script Server",
   "group": "Tools · Notifications",
-  "summary": "Email a message, or the last output of any script as a report.",
-  "description": "Sends an email through the SMTP account in Secrets Manager (smtp | HOST, USERNAME, PASSWORD, TO). Send a message you type, or the last output of any script: an HTML page is sent as it is and attached, terminal output is sent as text in a report layout. Scripts send their own reports with the shared email_send.py helper (see SCRIPTING.md).",
   "script_path": "send_email.py",
   "working_directory": "/app/scripts",
   "output_format": "terminal",

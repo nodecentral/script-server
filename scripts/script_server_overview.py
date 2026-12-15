@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: script_server_overview.py
-# Version: 1.1.0
+# Version: 1.1.1
 # Description: Script Server Overview - the first entry of the Script Server category. What is
 #              set up and what isn't (one tile per area, each step Done / Next / Needs
 #              attention / Not possible yet / Later, every gap linked to what fixes it), what to
@@ -47,7 +47,7 @@ GROUPS = [
 ]
 
 WHEN = [
-    ('A script says a secret is missing', 'Settings › Secrets Manager: pick the entry, type the value',
+    ('A script says a secret is missing', 'Settings › Secrets Manager: tap the key under Needs a value, type the value',
      status.settings_link('Secrets Manager')),
     ('A service rejects a key', 'Test a Secret', status.runner_link('Test a Secret')),
     ('New scripts were pushed to Gitea', 'Settings › Import from Gitea (or the cloud button on the script)',

@@ -242,6 +242,24 @@ class CategoryService:
                 'aliases': aliases
             }
 
+    def lookup_icons(self, names) -> dict:
+        """{name: icon} for category names, without changing the file: its icon, else the
+        image's own, else the default (Import from Gitea's repo cards, 3.6.0)."""
+        content = self._read_file() or {}
+        default_icon = _normalize_name(content.get('default_icon')) or FALLBACK_DEFAULT_ICON
+        icons = {}
+        for entry in content.get('categories') or []:
+            if isinstance(entry, dict) and _normalize_name(entry.get('name')):
+                icons.setdefault(_normalize_name(entry['name']).lower(),
+                                 _normalize_name(entry.get('icon')) or default_icon)
+        known = _read_known_icons(self._defaults_file) if self._defaults_file else {}
+        result = {}
+        for name in names:
+            clean = _normalize_name(name)
+            if clean:
+                result[name] = icons.get(clean.lower()) or known.get(clean.lower()) or default_icon
+        return result
+
     # --- the admin Customisation tab (3.3.0) ---
 
     def admin_view(self, used_categories, usage) -> dict:

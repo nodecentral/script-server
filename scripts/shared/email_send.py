@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Name: shared/email_send.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Send an email from any script: a plain message, or a polished HTML report with
 #              attachments. Uses the SMTP account in the Secrets Store (product "smtp").
 #              Platform file (tools/PLATFORM_FILES): shipped by Script-Server and refreshed on
 #              every start, so don't copy it into a sibling repo. Standard library only.
 #
-# Secrets (pick each from Secrets Manager's Entry dropdown and set its value):
+# Secrets (tap each in Secrets Manager, under Needs a value, and type its value):
 #   smtp | HOST      server and port, e.g. smtp.gmail.com:587 (587 = STARTTLS, 465 = SSL,
 #                    anything else plain, with STARTTLS if the server offers it)
 #   smtp | USERNAME  the login, usually your address
@@ -69,9 +69,9 @@ def settings(purpose='', register=True):
         if register:
             for key in missing:
                 get_secret(PRODUCT, key, purpose or 'email from scripts')
-        raise EmailError('email is not set up - in Secrets Manager, pick '
+        raise EmailError('email is not set up - in Secrets Manager, tap '
                          + ' / '.join(f'"{dropdown_entry_label(PRODUCT, k)}"' for k in missing)
-                         + ' from the Entry dropdown and set the value')
+                         + ' (under Needs a value) and type the value')
     values['FROM'] = get_secret(PRODUCT, 'FROM', register=False) or values['USERNAME']
     return values
 

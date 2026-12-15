@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.35.0
+Version: 2.36.0
 Last updated: 2026-12-15
 
 This is the **focused** convention doc for any Claude session writing
@@ -909,6 +909,24 @@ Action field" above.
   `scripts/`.
 - Bump the runner's `_version` when you change the guide.
 
+### Keep the runner's own text short (Script Server 3.6.0+)
+
+The page above the form is for doing, the guide for reading (the user's
+call, 2026-12-15, after older runners opened with a wall of text):
+- `summary`: one line, at most 120 characters, saying what the runner
+  does ("Install or update Script Server repos from Gitea.").
+- `description`: at most 200 characters, or none at all. It shows under
+  **More** and as the sidebar tooltip.
+- Everything else (how it works, what each choice does, secrets,
+  troubleshooting) goes in the `help` guide. Every `Tools · <area>`
+  runner and every settings runner has one.
+- The same goes for a field: `hint` is one line, the longer text in its
+  `description` (behind the (i)) or the guide.
+
+`src/tests/runner_text_test.py` in `nodecentral/script-server` checks
+this repo's runners against these limits; copy it if you want the same
+check in yours.
+
 ### Writing a dynamic form
 
 1. Lead with **What do you want to do?** as buttons, with nothing else
@@ -1116,9 +1134,12 @@ in order of preference for most cases:
    checked-in data, not a Python file) before building anything of your
    own.
 
-   **Setting a secret, via Secrets Manager (a runner in the main
-   script-server repo, not something you edit here):** open Secrets
-   Manager and pick the entry from the Entry dropdown - a set entry to
+   **Setting a secret, via Secrets Manager (a settings page in the main
+   script-server repo, not something you edit here):** since 3.6.0 the
+   page shows one card per product, with every key a script asked for
+   under **Needs a value**; the user taps the key and types the value.
+   Its classic form (still there, and on older servers) works the same
+   way: pick the entry from the Entry dropdown - a set entry to
    update it, or a `not set yet` placeholder (curated in
    `conf/secrets_defaults.json`, or registered by a script's own
    `get_secret()` call) to fill it in. That alone carries the product/key.

@@ -1,6 +1,6 @@
 # Script-Server.md — Platform Context
 
-Version: 2.4.1
+Version: 2.5.0
 Last updated: 2026-12-15
 
 ## Platform Overview
@@ -226,7 +226,9 @@ are logged and treated as "user view", so a typo hides nothing.
 
 **This repo's own runners (v2.1.0):** Import from Gitea, Install Package
 and Secrets Manager → `placement: settings` (Categories, 3.1.0 to 3.2.x, was
-one too, until 3.3.0's Customisation tab replaced it). Everything else → category
+one too, until 3.3.0's Customisation tab replaced it). Since 3.6.0 those
+three tabs open a native tile page instead of the runner form (see Core
+Changes, 3.6.0); the runners stay. Everything else → category
 **Script Server** (icon `dns`). Since 3.4.0 it follows SCRIPTING.md's
 category rules to the letter, as the example sibling repos copy (the
 user's call, 2026-12-14):
@@ -2941,7 +2943,7 @@ script. Waiting for the user's steps on the NAS.
 - Live server, Playwright at iPad Mini size: Secrets Manager's filter and
   fields, and Secrets Viewer's Test button running a spec check inline.
 
-### 2026-12-15 — v3.5.1: Import from Gitea shows only Script Server repos
+### 2026-12-15 — v3.6.0 (folds in the unbuilt 3.5.1): Import from Gitea shows only Script Server repos
 
 Reported on Unraid: the banner listed every repo the token sees (30,
 several not Script Server repos), and the form was 3.2-style (raw names,
@@ -2968,6 +2970,79 @@ token fields first). Install all already skipped repos without
   checks the set.
 - Tests: `gitea_repo_kinds_test.py` (new), three new cases in
   `import_from_gitea_test.py`.
+
+### 2026-12-15 — v3.6.0: tile pages for Import from Gitea, Secrets, Install Package; default token; short runner text
+
+The user asked: no token question when one is stored, a default among
+several, as little typing as possible, short runner descriptions with the
+detail in the guide, and Customisation-style tiles instead of dated
+dropdowns for the three settings runners.
+
+**Native pages at the runner's own route.** `SettingsScriptPage.vue` has
+`NATIVE_PAGES` (`Import from Gitea` → `GiteaPage`, `Secrets Manager` →
+`SecretsPage`, `Install Package` → `PackagesPage`, all in
+`admin/components/tools/`, with `tools.css` and `ToolGuide.vue`). The
+route stays `/settings/<name>`, so `secrets_manager_link()` and every
+banner link land on the tiles; `?form=1` shows the classic runner form
+(with "Back to the tiles"). **The runners stay**: the Gitea cloud button,
+schedules and older links post to them, and their parameter names and
+the `token_key` auto sentinel are unchanged.
+
+**The server calls the platform helpers, it doesn't reimplement them.**
+`src/features/admin_tools.py` runs `sys.executable scripts/<helper> ...`
+(JSON on stdout; a secret value goes on stdin, never argv; exit 1 +
+stderr → 422, else 500), under `SCRIPT_SERVER_APP_ROOT` or the cwd.
+Endpoints in `server.py` (admin only, async, off the IOLoop,
+`{"error": ...}` on failure): `GET /admin/tools/gitea`, `PUT
+/admin/tools/gitea/default-token`, `GET|PUT|DELETE /admin/tools/secrets`,
+`POST /admin/tools/secrets/test`, `GET /admin/tools/packages`. Set and
+delete are logged with the audit name, never the value. Long actions
+(import, package install) go through `executions/start` with
+`common/utils/runScript.js`, so they're in Logs like any run. **List
+parameters are posted as UI labels** (`WHICH_LABELS` in `GiteaPage.vue`):
+the first live import with the script value `one` was refused.
+
+**Gitea (`gitea_client.py`):**
+- Default token: `/app/data/script_server/gitea.json` (`default_token`,
+  a key name). `default_gitea_token()` is it while still stored, else the
+  newest. `resolve_gitea_token` with the auto sentinel and several tokens
+  now uses the default instead of failing; `default-token` prints it.
+- Tile data: `repo_info()` reads `runners/` and each runner file (raw,
+  up to 40) for the most common category, runner count and a summary
+  (the Overview runner's `summary`, else its description's first
+  sentence). Cached in `gitea_repo_kinds.json` with `version: 2`.
+  `page_data()` / `page-json` add the import state (new/newer/current).
+  `CategoryService.lookup_icons()` gives each tile its icon without
+  writing `categories.json`.
+- Preload 2.4.0 names the default token.
+
+**Secrets:** `secrets_store.py` `page_data()` / `page-json` (products with
+label, group, icon and whether Test a Secret can test them, from
+`secret_test.catalogue()`), `set-json` (stdin), `delete` (set entry or
+placeholder). `secret_test.py` 1.3.0 `--json`. Messages across the
+shared helpers now say "tap … under Needs a value".
+
+**Packages:** `list_optional_packages.py --json` (installed via
+`importlib.metadata` / `dpkg-query`).
+
+**Runner text rule** (SCRIPTING.md 2.36.0): `summary` ≤ 120 characters,
+`description` ≤ 200 or none, `help` on every Tools-group and settings
+runner; new guides in `scripts/help/` (import_from_gitea, secrets,
+packages, backup, notifications, service_health, find_duplicates,
+script_checks). All 27 runners and their scripts bumped together.
+`src/tests/runner_text_test.py` enforces it.
+
+**Verified:**
+- New tests: `admin_tools_test.py`, `runner_text_test.py`,
+  `runScript_test.js`; `DefaultTokenTest` and `repo_info` cases in
+  `gitea_repo_kinds_test.py`. Frontend 755/755, build clean.
+- Live server against a fake Gitea, Playwright at iPad Mini size: tiles
+  with icons and status; tapping a token made it the default; Install on
+  a repo imported its files and the tile turned Up to date; Secrets save,
+  Test (a dummy key correctly rejected with 401) and delete; a pip
+  package installed from its tile.
+
+**Still needs** the user's check on the NAS against the real Gitea.
 
 ## Upstream Sync Status
 

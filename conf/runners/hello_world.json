@@ -1,9 +1,9 @@
 {
-  "_version": "1.2.0",
+  "_version": "1.2.1",
   "name": "Hello World",
+  "summary": "A starter example: greets a name.",
   "category": "Script Server",
   "group": "Demo",
-  "description": "Starter example: greets a name using a text field and a dropdown.",
   "script_path": "hello_world.sh",
   "working_directory": "/app/scripts",
   "parameters": [

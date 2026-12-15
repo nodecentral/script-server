@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: lua_version_check.py
-# Version: 1.1.0
+# Version: 1.1.1
 # Description: Lua Version Check - for every Lua script installed here, says whether it runs on
 #              Script Server 2 (Lua 5.1) and Script Server 3 (Lua 5.4 by default, 5.1 still
 #              there), what to change if not, and which imported repo it came from. Read-only:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: restore_backup.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Restore a Backup - checks a backup made by Backup, or puts it back.
 #              Check (read-only): the checksum, that it opens (with the password if it is
 #              encrypted), and what it holds, folder by folder.

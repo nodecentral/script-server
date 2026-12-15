@@ -356,9 +356,9 @@ def missing_secret_banner_html(product, key, purpose=''):
     link = (f'<a href="{secrets_manager_link()}" target="_top" style="font-weight:500;">'
             'Open Secrets Manager (Settings)</a>')
     if is_placeholder_listed(product, key):
-        action = (f'It is listed in Secrets Manager as <i>not set yet</i> - {link}, pick '
-                  f'<b style="{mono}">{html.escape(dropdown_entry_label(product, key))}</b> from '
-                  'the Entry dropdown, and set its Value.')
+        action = (f'It is listed in Secrets Manager under <i>Needs a value</i> - {link}, tap '
+                  f'<b style="{mono}">{html.escape(dropdown_entry_label(product, key))}</b> '
+                  'and type its value.')
     else:
         # Registration never raises, so a failed write only shows up here. Don't fall back to
         # "+ CREATE NEW ENTRY" - that's the workflow this replaced; the store needs fixing.
@@ -496,8 +496,8 @@ def _cmd_get(args):
     purpose = args[2] if len(args) == 3 else ''
     value = get_secret(args[0], args[1], purpose, test=test)
     if value is None:
-        print(f'No secret set for {args[0]}.{args[1]} - pick "{dropdown_entry_label(args[0], args[1])}" '
-              'from Secrets Manager\'s Entry dropdown and set its value.', file=sys.stderr)
+        print(f'No secret set for {args[0]}.{args[1]} - tap "{dropdown_entry_label(args[0], args[1])}" '
+              'in Secrets Manager (under Needs a value) and type its value.', file=sys.stderr)
         sys.exit(1)
     print(value, end='')
 
@@ -542,6 +542,74 @@ def _cmd_dropdown_entries(args):
             print('-- nothing waiting for a value | | | ')
 
 
+def page_data():
+    """Everything the Secrets page shows, never a value: one entry per product with its keys
+    (set or not), and how it can be tested (secret_test.py, beside this folder)."""
+    catalogue = {}
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import secret_test
+        catalogue = secret_test.catalogue()
+    except Exception:  # an older or missing Test a Secret: products just have no Test button
+        pass
+    products = {}
+
+    def product_entry(product):
+        info = catalogue.get(product, {})
+        return products.setdefault(product, {
+            'product': product, 'label': info.get('label') or product,
+            'group': info.get('group') or 'Other', 'icon': info.get('icon') or '🔑',
+            'testable': product in catalogue, 'keys': []})
+
+    for product, key, updated_at, length, description in list_entries_metadata():
+        product_entry(product)['keys'].append({
+            'key': key, 'set': True, 'updated_at': updated_at, 'length': length,
+            'description': description})
+    for product, key, description, source in list_known_placeholders():
+        product_entry(product)['keys'].append({
+            'key': key, 'set': False, 'description': description, 'source': source})
+    for entry in products.values():
+        entry['keys'].sort(key=lambda k: k['key'].lower())
+        entry['missing'] = sum(1 for k in entry['keys'] if not k['set'])
+    ordered = sorted(products.values(), key=lambda e: (e['missing'] == 0, e['group'], e['label'].lower()))
+    return {'products': ordered}
+
+
+def _cmd_page_json(_args):
+    print(json.dumps(page_data()))
+
+
+def _cmd_set_json(_args):
+    """Set one secret from JSON on stdin, {product, key, value, description}: the value never
+    appears on a command line."""
+    try:
+        body = json.load(sys.stdin)
+    except ValueError:
+        print('Expected JSON on stdin', file=sys.stderr)
+        sys.exit(1)
+    product = str(body.get('product') or '').strip()
+    key = str(body.get('key') or '').strip()
+    value = body.get('value')
+    if not product or not key or not isinstance(value, str) or value == '':
+        print('product, key and a value are needed', file=sys.stderr)
+        sys.exit(1)
+    if '|' in product or '|' in key:
+        print('product and key cannot contain "|"', file=sys.stderr)
+        sys.exit(1)
+    set_secret(product, key, value, str(body.get('description') or '').strip())
+    print(json.dumps({'product': product, 'key': key}))
+
+
+def _cmd_delete(args):
+    if len(args) != 2:
+        print('Usage: secrets_store.py delete <product> <key>', file=sys.stderr)
+        sys.exit(1)
+    removed = delete_secret(args[0], args[1])
+    if not removed:
+        remove_placeholder(args[0], args[1])
+    print(json.dumps({'removed': removed}))
+
+
 def _cmd_dropdown_product(args):
     if len(args) != 1:
         print('Usage: secrets_store.py dropdown-product <product>', file=sys.stderr)
@@ -566,6 +634,9 @@ def main():
         'dropdown-entries': _cmd_dropdown_entries,
         'default-filter': _cmd_default_filter,
         'dropdown-product': _cmd_dropdown_product,
+        'page-json': _cmd_page_json,
+        'set-json': _cmd_set_json,
+        'delete': _cmd_delete,
     }
     if command not in commands:
         print(f'Unknown command: {command}', file=sys.stderr)

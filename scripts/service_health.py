@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: service_health.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Checks that the services Script Server's scripts rely on answer: every URL stored in
 #              the Secrets Store (gitea | URL, paperless | URL, ...) plus any typed in, how long each
 #              took, and for https how many days its certificate has left. Optionally checks the

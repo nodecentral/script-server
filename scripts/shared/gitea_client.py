@@ -48,6 +48,11 @@ REPOS_MAX_PAGES = 20  # safety cap - 1000 repos is far beyond any real personal 
 RESERVED_GITEA_KEYS = {'URL'}
 APP_ROOT = os.environ.get('SCRIPT_SERVER_APP_ROOT', '/app')
 REPO_KINDS_PATH = os.path.join(APP_ROOT, 'data', 'script_server', 'gitea_repo_kinds.json')
+# Which stored token is the default when there are several (a key NAME, never a token)
+SETTINGS_PATH = os.path.join(APP_ROOT, 'data', 'script_server', 'gitea.json')
+IMPORT_STATE_PATH = os.path.join(APP_ROOT, 'data', 'gitea_import_state.json')
+REPO_INFO_VERSION = 2  # bump to re-read every repo's runners after changing what's cached
+MAX_RUNNERS_READ = 40
 
 
 class GiteaApiError(Exception):
@@ -59,8 +64,8 @@ def resolve_gitea_url():
     none is set - the "gitea" product's reserved "URL" key, via Secrets Manager."""
     url = get_secret('gitea', 'URL', 'the Gitea instance Import from Gitea imports from')
     if not url:
-        raise GiteaApiError('No Gitea URL configured - pick "gitea | URL" from Secrets Manager\'s '
-                             'Entry dropdown and set it (e.g. http://192.168.102.148:3011).')
+        raise GiteaApiError('No Gitea URL configured - tap "gitea | URL" in Secrets Manager (under '
+                             'Needs a value) and type it (e.g. http://10.0.0.41:3011).')
     return url.rstrip('/')
 
 
@@ -84,6 +89,44 @@ def most_recent_gitea_token():
     if not tokens:
         return None
     return max(tokens, key=lambda t: (t[1] or '', t[0]))
+
+
+def _load_json(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def default_gitea_token():
+    """(key, updated_at) of the token used when none is picked: the one set as default (Import
+    from Gitea's page), while it's still stored; else the most recently set. None if none."""
+    tokens = list_gitea_tokens()
+    if not tokens:
+        return None
+    chosen = _load_json(SETTINGS_PATH).get('default_token')
+    for token in tokens:
+        if token[0] == chosen:
+            return token
+    return max(tokens, key=lambda t: (t[1] or '', t[0]))
+
+
+def set_default_token(key):
+    if key not in [k for k, _ in list_gitea_tokens()]:
+        raise GiteaApiError(f'gitea.{key} is not a stored Gitea token.')
+    settings = _load_json(SETTINGS_PATH)
+    settings['default_token'] = key
+    _save_json(SETTINGS_PATH, settings)
 
 
 def resolve_gitea_token(explicit_token, token_key):
@@ -110,11 +153,9 @@ def resolve_gitea_token(explicit_token, token_key):
         return get_secret('gitea', key), f'gitea.{key} (Secrets Store, auto-selected - only one stored)'
 
     if len(stored) > 1:
-        stored_names = ', '.join(f'gitea.{key}' for key, _ in stored)
-        raise GiteaApiError(
-            f'Multiple Gitea tokens are stored ({stored_names}) - pick one from the '
-            '"Gitea token" field under Advanced, or fill in One-off token.'
-        )
+        # Several stored: the default one (set on Import from Gitea's page, else the newest)
+        key = default_gitea_token()[0]
+        return get_secret('gitea', key), f'gitea.{key} (Secrets Store, the default of {len(stored)} tokens)'
 
     return '', 'none (public repo assumed)'
 
@@ -202,6 +243,7 @@ def list_user_repo_details(gitea_url, token):
                     'full_name': full_name,
                     'updated_at': parse_gitea_time(repo.get('updated_at')),
                     'default_branch': repo.get('default_branch') or 'main',
+                    'description': (repo.get('description') or '').strip(),
                 }
         if len(data) < REPOS_PAGE_SIZE:
             break
@@ -211,15 +253,29 @@ def list_user_repo_details(gitea_url, token):
                   reverse=True)
 
 
+def _repo_api_url(gitea_url, full_name, path):
+    owner, _sep, repo = full_name.partition('/')
+    return f'{gitea_url.rstrip("/")}/api/v1/repos/{quote(owner, safe="")}/{quote(repo, safe="")}/{path}'
+
+
+def _get(url, token):
+    headers = {'Authorization': f'token {token}'} if token else {}
+    return requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+
+
 def has_runners_folder(gitea_url, token, full_name, branch):
     """True if the repo has a top-level runners/ folder on that branch, False if not, None if
     Gitea couldn't say (unreachable, refused)."""
-    owner, _sep, repo = full_name.partition('/')
-    url = (f'{gitea_url.rstrip("/")}/api/v1/repos/{quote(owner, safe="")}/{quote(repo, safe="")}'
-           f'/contents/runners?ref={quote(branch or "", safe="")}')
-    headers = {'Authorization': f'token {token}'} if token else {}
+    listing = _runners_listing(gitea_url, token, full_name, branch)
+    return listing if listing is None else listing is not False
+
+
+def _runners_listing(gitea_url, token, full_name, branch):
+    """The runners/ folder's entries (a list), False if there's no such folder, None if Gitea
+    couldn't say."""
+    url = _repo_api_url(gitea_url, full_name, f'contents/runners?ref={quote(branch or "", safe="")}')
     try:
-        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+        response = _get(url, token)
     except requests.exceptions.RequestException:
         return None
     if response.status_code == 404:
@@ -230,32 +286,65 @@ def has_runners_folder(gitea_url, token, full_name, branch):
         data = response.json()
     except ValueError:
         return None
-    return isinstance(data, list)  # a folder lists its entries; a file called "runners" is a dict
+    return data if isinstance(data, list) else False  # a file called "runners" is a dict
+
+
+def repo_info(gitea_url, token, full_name, branch):
+    """What a repo offers Script Server, read from its runners/ folder: {'runners': bool,
+    'category', 'categories', 'runner_count', 'summary'}; None if Gitea couldn't say.
+    category is the one most of its runners use; summary is its Overview runner's summary."""
+    listing = _runners_listing(gitea_url, token, full_name, branch)
+    if listing is None:
+        return None
+    if listing is False:
+        return {'runners': False}
+    names = sorted(e.get('name') for e in listing
+                   if e.get('type') == 'file' and str(e.get('name', '')).endswith('.json'))
+    counts, summary = {}, ''
+    for name in names[:MAX_RUNNERS_READ]:
+        url = _repo_api_url(gitea_url, full_name,
+                            f'raw/runners/{quote(name)}?ref={quote(branch or "", safe="")}')
+        try:
+            response = _get(url, token)
+            runner = response.json() if response.ok else None
+        except (requests.exceptions.RequestException, ValueError):
+            runner = None
+        if not isinstance(runner, dict):
+            continue
+        category = str(runner.get('category') or '').strip()
+        if category:
+            counts[category] = counts.get(category, 0) + 1
+        is_overview = (str(runner.get('group') or '').strip().lower() == 'overview'
+                       or str(runner.get('name') or '').endswith(' Overview'))
+        if is_overview and not summary:
+            summary = str(runner.get('summary') or '').strip() or _first_sentence(runner.get('description'))
+    ordered = sorted(counts, key=lambda c: (-counts[c], c.lower()))
+    return {'runners': True, 'category': ordered[0] if ordered else '', 'categories': ordered,
+            'runner_count': len(names), 'summary': summary}
+
+
+def _first_sentence(text):
+    text = ' '.join(str(text or '').split())
+    if not text:
+        return ''
+    end = text.find('. ')
+    return text if end < 0 else text[:end + 1]
 
 
 def _load_repo_kinds():
-    try:
-        with open(REPO_KINDS_PATH, encoding='utf-8') as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return _load_json(REPO_KINDS_PATH)
 
 
 def _save_repo_kinds(kinds):
     try:
-        os.makedirs(os.path.dirname(REPO_KINDS_PATH), exist_ok=True)
-        tmp = REPO_KINDS_PATH + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(kinds, f, indent=1, sort_keys=True)
-        os.replace(tmp, REPO_KINDS_PATH)
+        _save_json(REPO_KINDS_PATH, kinds)
     except OSError:
         pass  # only a cache: the next call checks again
 
 
-def script_server_repos(gitea_url, token, repos):
-    """{full_name: True|False|None} for repos from list_user_repo_details(): does each have a
-    runners/ folder on its default branch? Cached per repo until its updated_at or branch moves."""
+def repo_infos(gitea_url, token, repos):
+    """{full_name: repo_info() or None} for repos from list_user_repo_details(), cached per repo
+    until its updated_at or default branch moves. A failed check (None) isn't cached."""
     kinds = _load_repo_kinds()
     base = gitea_url.rstrip('/')
     result, to_check = {}, []
@@ -264,21 +353,111 @@ def script_server_repos(gitea_url, token, repos):
         key = f'{base}|{repo["full_name"]}'
         cached = kinds.get(key)
         if isinstance(cached, dict) and cached.get('updated_at') == stamp \
-                and cached.get('branch') == repo['default_branch'] and cached.get('runners') is not None:
-            result[repo['full_name']] = cached['runners']
+                and cached.get('branch') == repo['default_branch'] \
+                and cached.get('version') == REPO_INFO_VERSION and isinstance(cached.get('info'), dict):
+            result[repo['full_name']] = cached['info']
         else:
             to_check.append((key, repo, stamp))
     if to_check:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(to_check))) as pool:
             answers = list(pool.map(
-                lambda item: has_runners_folder(gitea_url, token, item[1]['full_name'],
-                                                item[1]['default_branch']), to_check))
+                lambda item: repo_info(gitea_url, token, item[1]['full_name'],
+                                       item[1]['default_branch']), to_check))
         for (key, repo, stamp), answer in zip(to_check, answers):
             result[repo['full_name']] = answer
             if answer is not None:
-                kinds[key] = {'updated_at': stamp, 'branch': repo['default_branch'], 'runners': answer}
+                kinds[key] = {'updated_at': stamp, 'branch': repo['default_branch'],
+                              'version': REPO_INFO_VERSION, 'info': answer}
         _save_repo_kinds(kinds)
     return result
+
+
+def script_server_repos(gitea_url, token, repos):
+    """{full_name: True|False|None}: does each repo have a runners/ folder on its default
+    branch? None when Gitea couldn't say. Cached, see repo_infos()."""
+    return {name: (info['runners'] if info else None)
+            for name, info in repo_infos(gitea_url, token, repos).items()}
+
+
+def load_import_state(gitea_url):
+    """{'owner/repo': state entry} for repos imported from this Gitea (gitea_import_state.json,
+    written by Import from Gitea)."""
+    result = {}
+    for source_key, entry in _load_json(IMPORT_STATE_PATH).items():
+        url, _, rest = source_key.partition('|')
+        owner, _, repo = rest.partition('|')
+        if url.rstrip('/') == gitea_url.rstrip('/') and isinstance(entry, dict):
+            result[f'{owner}/{repo}'] = entry
+    return result
+
+
+def import_status(repo, entry):
+    """'new' (not imported), 'newer' (Gitea has changes since, or imported before tracking) or
+    'current'."""
+    if entry is None:
+        return 'new'
+    imported = parse_gitea_time(entry.get('imported_at'))
+    if imported is None or (repo.get('updated_at') and repo['updated_at'] > imported):
+        return 'newer'
+    return 'current'
+
+
+def page_data():
+    """Everything Import from Gitea's page shows, as one dict (gitea_client.py page-json). Never
+    a token value: tokens are listed by key name."""
+    data = {'url': None, 'user': None, 'tokens': [], 'default_token': None, 'repos': [],
+            'other': [], 'error': None,
+            # the Gitea token field's "use the default" value, which the page sends to the runner
+            'auto_token_value': AUTO_SENTINEL}
+    try:
+        gitea_url = resolve_gitea_url()
+    except GiteaApiError as e:
+        data['error'] = {'kind': 'url', 'message': str(e), 'entry': 'gitea | URL'}
+        return data
+    data['url'] = gitea_url
+    data['tokens'] = [{'key': k, 'updated_at': u} for k, u in list_gitea_tokens()]
+    default = default_gitea_token()
+    if not default:
+        get_secret('gitea', 'TOKEN', 'needed to list and import repos from Gitea')  # placeholder
+        data['error'] = {'kind': 'token', 'entry': 'gitea | TOKEN',
+                         'message': 'No Gitea token is stored yet.'}
+        return data
+    data['default_token'] = default[0]
+    token = get_secret('gitea', default[0], register=False) or ''
+    try:
+        data['user'] = get_authenticated_user(gitea_url, token)
+        repos = list_user_repo_details(gitea_url, token)
+    except GiteaApiError as e:
+        data['error'] = {'kind': 'connect', 'message': str(e)}
+        return data
+    infos = repo_infos(gitea_url, token, repos)
+    installed = load_import_state(gitea_url)
+    for repo in repos:
+        name = repo['full_name']
+        info = infos.get(name)
+        entry = installed.get(name)
+        if info is not None and info.get('runners') is False and entry is None:
+            data['other'].append(name)
+            continue
+        info = info or {}
+        data['repos'].append({
+            'full_name': name,
+            'description': repo.get('description') or '',
+            'updated_at': repo['updated_at'].isoformat() if repo.get('updated_at') else None,
+            'default_branch': repo['default_branch'],
+            'category': info.get('category') or '',
+            'categories': info.get('categories') or [],
+            'runner_count': info.get('runner_count'),
+            'summary': info.get('summary') or '',
+            'check_failed': not info,
+            'status': import_status(repo, entry),
+            'installed': None if entry is None else {
+                'branch': entry.get('branch'), 'commit': entry.get('commit'),
+                'imported_at': entry.get('imported_at'),
+                'files': len(entry.get('scripts') or []) + len(entry.get('runners') or [])},
+        })
+    data['other'].sort()
+    return data
 
 
 def default_branch(gitea_url, token, full_name):
@@ -350,17 +529,35 @@ def _cmd_dropdown_tokens(_args):
         print(token_dropdown_line(key, updated_at))
 
 
+def _cmd_page_json(_args):
+    print(json.dumps(page_data()))
+
+
+def _cmd_set_default_token(args):
+    if len(args) != 1:
+        print('Usage: gitea_client.py set-default-token <KEY>', file=sys.stderr)
+        sys.exit(1)
+    try:
+        set_default_token(args[0])
+    except GiteaApiError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps({'default_token': args[0]}))
+
+
 def _cmd_default_token(_args):
     # The "Gitea Token" field's default (runner: "default": {"script": ...}): pre-selects the
     # stored token - the most recently set one if there are several - so the Repo dropdown fills
     # in straight away instead of waiting for a pick. Nothing stored -> the auto sentinel.
-    latest = most_recent_gitea_token()
-    print(token_dropdown_line(*latest) if latest else AUTO_SENTINEL)
+    # 3.6.0: the default token (set on Import from Gitea's page), else the newest
+    default = default_gitea_token()
+    print(token_dropdown_line(*default) if default else AUTO_SENTINEL)
 
 
 def main():
     if len(sys.argv) < 2:
-        print('Usage: gitea_client.py <dropdown-repos|dropdown-tokens|default-token> [args...]',
+        print('Usage: gitea_client.py <dropdown-repos|dropdown-tokens|default-token|page-json|'
+              'set-default-token KEY> [args...]',
               file=sys.stderr)
         sys.exit(1)
 
@@ -369,6 +566,8 @@ def main():
         'dropdown-repos': _cmd_dropdown_repos,
         'dropdown-tokens': _cmd_dropdown_tokens,
         'default-token': _cmd_default_token,
+        'page-json': _cmd_page_json,
+        'set-default-token': _cmd_set_default_token,
     }
     if command not in commands:
         print(f'Unknown command: {command}', file=sys.stderr)

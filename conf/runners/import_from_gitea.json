@@ -1,9 +1,9 @@
 {
   "_version": "5.5.0",
   "name": "Import from Gitea",
+  "summary": "Install or update Script Server repos from Gitea.",
+  "help": "help/import_from_gitea.md",
   "placement": "settings",
-  "summary": "Install or update Script Server repos from Gitea: their scripts/ and runners/ folders.",
-  "description": "Copies a Gitea repo's top-level scripts/ folder into /app/scripts and runners/ into /app/conf/runners. Files this same repo imported before and no longer has are removed; nothing else is touched. Only repos with a runners/ folder are offered. Without Apply changes it is a preview: every file with its installed and Gitea version, and whether it is new, an update or older. The Gitea URL and tokens come from the Secrets Store (product gitea), set in Secrets Manager. After an import, each imported script's header has a cloud button that updates its repo in one tap.",
   "script_path": "import_from_gitea.py",
   "working_directory": "/app/scripts",
   "preload_script": {

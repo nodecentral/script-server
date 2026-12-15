@@ -1,11 +1,11 @@
 {
-  "_version": "1.0.0",
+  "_version": "1.0.1",
   "name": "Form Demo: Rules",
+  "summary": "One field for each kind of visible_if rule. Each field's hint shows its rule.",
+  "description": "Change Colour, type a Note and tick the boxes to see which fields appear.",
+  "help": "help/form_demo_rules.md",
   "category": "Script Server",
   "group": "Form Demos",
-  "summary": "One field for each kind of visible_if rule. Each field's hint shows its rule.",
-  "description": "Change Colour, type a Note and tick the boxes to see which fields appear. The script prints which fields it received and which were hidden. The File list at the bottom runs a script to list a folder; while it's hidden, that script waits instead of running.",
-  "help": "help/form_demo_rules.md",
   "script_path": "form_demo_rules.py",
   "working_directory": "/app/scripts",
   "sections": [

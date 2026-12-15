@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: find_duplicates.py
-# Version: 1.0.0
+# Version: 1.0.1
 # Description: Finds files with exactly the same content under a folder (same size, then the same
 #              SHA-256), and lists each set with the space the extra copies take. Read-only unless
 #              asked: --action move puts every copy but one into <folder>/.duplicates_quarantine/

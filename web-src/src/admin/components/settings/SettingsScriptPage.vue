@@ -3,7 +3,8 @@
        components so the preload banner, form, live output, execution tabs and scheduling behave
        exactly as they do in the user view - just below admin.html's horizontal tab bar instead
        of beside the sidebar. -->
-  <div class="settings-script-page">
+  <component :is="nativePage" v-if="nativePage" class="settings-native-page"/>
+  <div v-else class="settings-script-page">
     <div class="settings-script-header shadow-8dp">
       <ScriptHeader/>
       <div v-if="pageLoading" class="progress">
@@ -17,7 +18,12 @@
         <code>"placement": "settings"</code>, or it no longer exists.
       </p>
     </div>
-    <MainAppContent v-else class="settings-script-content"/>
+    <template v-else>
+      <router-link v-if="hasNativePage" :to="nativeLink" class="settings-native-link">
+        <i class="material-icons">view_module</i>Back to the tiles
+      </router-link>
+      <MainAppContent class="settings-script-content"/>
+    </template>
   </div>
 </template>
 
@@ -26,6 +32,17 @@ import MainAppContent from '@/main-app/components/scripts/MainAppContent';
 import ScriptHeader from '@/main-app/components/scripts/ScriptHeader';
 import {mapState} from 'vuex';
 import settingsRunnerStore from '../../store/settings-runner-store';
+import GiteaPage from '../tools/GiteaPage';
+import PackagesPage from '../tools/PackagesPage';
+import SecretsPage from '../tools/SecretsPage';
+
+// 3.6.0: these settings runners open as a visual page; "?form=1" shows the runner's own form.
+// The runners stay: the pages run them, and so do the cloud button, schedules and links.
+export const NATIVE_PAGES = {
+  'Import from Gitea': GiteaPage,
+  'Secrets Manager': SecretsPage,
+  'Install Package': PackagesPage
+};
 
 export default {
   name: 'SettingsScriptPage',
@@ -48,15 +65,35 @@ export default {
       settingsScripts: 'scripts'
     }),
 
+    hasNativePage() {
+      return Object.prototype.hasOwnProperty.call(NATIVE_PAGES, this.scriptName);
+    },
+
+    nativePage() {
+      return this.hasNativePage && !(this.$route && this.$route.query.form) ? NATIVE_PAGES[this.scriptName] : null;
+    },
+
+    nativeLink() {
+      return '/settings/' + encodeURIComponent(this.scriptName);
+    },
+
     notListed() {
       return this.scriptsLoaded && !this.settingsScripts.some(script => script.name === this.scriptName);
     }
   },
 
   watch: {
-    scriptName: {
+    // The form (and its banner script) loads only when it's shown
+    nativePage: {
       immediate: true,
-      handler(scriptName) {
+      handler(nativePage) {
+        if (!nativePage) {
+          this.$store.dispatch('scripts/selectScript', this.scriptName);
+        }
+      }
+    },
+    scriptName(scriptName) {
+      if (!this.nativePage) {
         this.$store.dispatch('scripts/selectScript', scriptName);
       }
     }
@@ -96,6 +133,23 @@ export default {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+
+.settings-native-page {
+  height: 100%;
+}
+
+.settings-native-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 8px 24px 0;
+  color: var(--primary-color);
+}
+
+.settings-native-link .material-icons {
+  font-size: 18px;
 }
 
 .settings-script-message {

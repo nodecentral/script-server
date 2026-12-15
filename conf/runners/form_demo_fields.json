@@ -1,9 +1,10 @@
 {
-  "_version": "1.0.0",
+  "_version": "1.0.1",
   "name": "Form Demo: Field Types",
+  "summary": "Every kind of form field, with labels, hints and placeholders. It changes nothing.",
+  "description": "The Urgent box and the Tags list each open an extra field when they need one.",
   "category": "Script Server",
   "group": "Form Demos",
-  "description": "Every kind of form field, each with a proper label, a hint under it, a placeholder where it helps, and an (i) button that opens its longer description (a hover tooltip still works on a desktop). This description has no separate summary line, so it is long on purpose: past three lines it folds, and More opens the rest.\n\nThe Urgent checkbox and the Tags multiselect each open an extra field when they need one, using visible_if. Nothing is changed when you run it: the script prints exactly what it received, including which fields were not sent at all.",
   "script_path": "form_demo_fields.py",
   "working_directory": "/app/scripts",
   "parameters": [

@@ -1,9 +1,10 @@
 {
-  "_version": "1.3.0",
+  "_version": "1.3.1",
   "name": "View Capabilities",
+  "summary": "What is built in, what can be installed, and what has been.",
+  "help": "help/packages.md",
   "category": "Script Server",
   "group": "Tools · Dependencies",
-  "description": "What's built into the image, what's available to install, and what's been installed at runtime. Shown as soon as the page opens; Execute checks again.",
   "script_path": "view_capabilities.py",
   "working_directory": "/app/scripts",
   "output_format": "html",
