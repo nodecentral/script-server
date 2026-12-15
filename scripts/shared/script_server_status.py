@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: shared/script_server_status.py
-# Version: 1.0.0
+# Version: 1.1.0
 # Description: Works out the state of Script Server's own category for the Script Server
 #              Overview, one tile per area (Secrets, Notifications, Storage, Scripts,
 #              Dependencies, Settings), each step marked Done / Next / Needs attention /
@@ -295,38 +295,74 @@ def secrets_tile():
 
 
 def notifications_tile():
-    tile = Tile('Notifications', 'Lets scripts send alerts to your phone.', 'Tools · Notifications')
+    tile = Tile('Notifications', 'Lets scripts alert you, and email reports.', 'Tools · Notifications')
     get = secrets_store.get_secret
     pushover = get('pushover', 'TOKEN', register=False) and get('pushover', 'USER_KEY', register=False)
     prowl = get('prowl', 'TOKEN', register=False)
+    email = all(get('smtp', key, register=False) for key in ('HOST', 'USERNAME', 'PASSWORD', 'TO'))
     services = [name for name, ok in (('Pushover', pushover), ('Prowl', prowl)) if ok]
     if services:
         tile.add(DONE, f'{" and ".join(services)} set up',
                  'Scripts send through it with the shared notify_send helper.',
                  runner_link('Send Notification'), 'Send a test')
+    elif email:
+        tile.add(DONE, 'Alerts go by email (no phone service set up)',
+                 'For alerts on your phone, set Pushover or Prowl in Secrets Manager.',
+                 runner_link('Send Notification'), 'Send a test')
     else:
         tile.add(NEXT, 'No notification service set up',
                  'Scripts can\'t alert you. Set "pushover | TOKEN" and "pushover | USER_KEY", or '
-                 '"prowl | TOKEN", in Secrets Manager, then send a test from Send Notification.',
+                 '"prowl | TOKEN", or the "smtp" entries for email, in Secrets Manager, then send a '
+                 'test from Send Notification.',
                  settings_link('Secrets Manager'), 'Open Secrets Manager')
+
+    if email:
+        tile.add(DONE, 'Email set up: scripts can send reports',
+                 'Send Email sends a message or any script\'s last output.',
+                 runner_link('Send Email'), 'Open Send Email')
+    else:
+        tile.add(LATER, 'Email not set up',
+                 'Only needed to email reports: set "smtp | HOST", "USERNAME", "PASSWORD" and "TO" '
+                 'in Secrets Manager.', settings_link('Secrets Manager'), 'Open Secrets Manager')
+
+    jobs = [j for j in schedules() if j.get('enabled') is not False]
+    alerting = [j for j in jobs if j.get('alert_on_failure')]
+    if jobs and not alerting and (services or email):
+        tile.add(NEXT, f'None of your {plural(len(jobs), "schedule")} alert you when a run fails',
+                 'Open a schedule and choose "If a run fails: Alert me".',
+                 admin_link('schedules'), 'Open Schedules')
+    elif alerting:
+        tile.add(DONE, f'{len(alerting)} of {plural(len(jobs), "schedule")} alert you when a run fails',
+                 '', admin_link('schedules'), 'Open Schedules')
     return tile
 
 
+def failed_runs(now=None, days=7):
+    """{script: failed runs} in the last `days`, from the execution logs."""
+    history = run_history(now, days)
+    return {script: entry[1] for script, entry in history.items() if entry[1]}
+
+
+BACKUP_NAME = re.compile(r'^script-server-backup_(\d{8}_\d{6})(?:-(\d+))?\.tar\.gz(\.enc)?$')
+
+
 def newest_backup():
+    """The newest backup (plain .tar.gz or encrypted .tar.gz.enc, see shared/backup_files.py)."""
     folder = app_path('data', 'backups')
     try:
-        names = [n for n in os.listdir(folder) if n.startswith('script-server-backup_') and n.endswith('.tar.gz')]
+        names = [n for n in os.listdir(folder) if BACKUP_NAME.match(n)]
     except OSError:
         return None
     if not names:
         return None
-    newest = max(names)
+    newest = max(names, key=lambda n: (BACKUP_NAME.match(n).group(1), int(BACKUP_NAME.match(n).group(2) or 0)))
     path = os.path.join(folder, newest)
     try:
         stat = os.stat(path)
     except OSError:
         return None
     return {'file': newest, 'path': path, 'size': stat.st_size, 'count': len(names),
+            'encrypted': newest.endswith('.enc'), 'checksum': os.path.exists(path + '.sha256'),
             'time': datetime.fromtimestamp(stat.st_mtime, timezone.utc)}
 
 
@@ -378,6 +414,11 @@ def storage_tile(now=None):
                  f'Older than {BACKUP_MAX_AGE_DAYS} days.', runner_link('Backup'), 'Make a new one')
     else:
         tile.add(DONE, f'Last backup {age_text(backup["time"], now)} ({size_text(backup["size"])})')
+    if backup is not None and not backup['encrypted'] and not secrets_store.get_secret('backup', 'PASSWORD', register=False):
+        tile.add(LATER, 'Backups are not encrypted',
+                 'A backup with data includes secrets.json in plain text. Set "backup | PASSWORD" in '
+                 'Secrets Manager and new backups are encrypted.', settings_link('Secrets Manager'),
+                 'Open Secrets Manager')
     return tile
 
 
@@ -414,6 +455,14 @@ def scripts_tile(now=None):
         tile.add(LATER, 'Importing scripts from Gitea isn\'t set up',
                  'Only needed if you keep scripts in Gitea: set "gitea | URL" and a token in Secrets Manager.',
                  settings_link('Secrets Manager'), 'Open Secrets Manager')
+
+    failed = failed_runs(now)
+    if failed:
+        names = sorted(failed, key=lambda n: -failed[n])
+        tile.add(ATTENTION, f'{plural(sum(failed.values()), "run")} failed in the last 7 days',
+                 ', '.join(f'{n} ({failed[n]})' for n in names[:5]) + ('…' if len(names) > 5 else '')
+                 + '. The page icon next to a script\'s name opens its last run.',
+                 '/#/history', 'Open History')
 
     summary = lua_check_summary()
     checked = parse_time((summary or {}).get('checked_at'))
@@ -521,8 +570,51 @@ def settings_tile():
     return tile
 
 
+def services_tile(now=None):
+    """Service Health's last saved check (service_health.py writes it)."""
+    now = now or datetime.now(timezone.utc)
+    tile = Tile('Services', 'The services your scripts talk to: do they answer?', 'Tools · Services')
+    state = read_json(status_file('service_health.json'))
+    if not isinstance(state, dict) or not state.get('checked_at'):
+        tile.add(NEXT, 'Services not checked yet',
+                 'Service Health checks every URL in the Secrets Store, and certificates.',
+                 runner_link('Service Health'), 'Check them')
+        return tile
+    checked = parse_time(state['checked_at'])
+    when = age_text(checked, now) if checked else 'at an unknown time'
+    services = [s for s in state.get('services', []) if isinstance(s, dict)]
+    down = [s for s in services if not s.get('ok')]
+    expiring = [s for s in services if isinstance(s.get('cert_days'), int) and s['cert_days'] < 14]
+    if down:
+        tile.add(ATTENTION, f'{plural(len(down), "service")} not answering ({when})',
+                 '; '.join(f'{s.get("name")}: {s.get("error") or "no answer"}' for s in down) + '.',
+                 runner_link('Service Health'), 'Check again')
+    elif services:
+        tile.add(DONE, f'{plural(len(services), "service")} answering ({when})')
+    else:
+        tile.add(LATER, 'No service URLs to check',
+                 'Scripts store theirs in the Secrets Store (e.g. "gitea | URL"); you can also type addresses in.',
+                 runner_link('Service Health'), 'Open Service Health')
+    for s in expiring:
+        text = 'has expired' if s['cert_days'] < 0 else f'expires in {plural(s["cert_days"], "day")}'
+        tile.add(ATTENTION, f'{s.get("name")}: certificate {text}', s.get('url', ''),
+                 runner_link('Service Health'), 'Check again')
+    if state.get('public_ip'):
+        detail = ''
+        if state.get('previous_ip') and state.get('public_ip_since'):
+            since = parse_time(state['public_ip_since'])
+            detail = f'Changed from {state["previous_ip"]} {age_text(since, now) if since else ""}.'.replace(' .', '.')
+        tile.add(DONE, f'Public IP {state["public_ip"]}', detail)
+    scheduled = any(job.get('script_name') == 'Service Health' and job.get('enabled', True) for job in schedules())
+    if not scheduled:
+        tile.add(LATER, 'Not checked on a schedule',
+                 'Schedule Service Health hourly with Alert on, to hear when something goes down.',
+                 runner_link('Service Health'), 'Schedule it')
+    return tile
+
+
 def collect(now=None):
-    return [secrets_tile(), notifications_tile(), storage_tile(now), scripts_tile(now),
+    return [secrets_tile(), notifications_tile(), storage_tile(now), services_tile(now), scripts_tile(now),
             dependencies_tile(), settings_tile()]
 
 
@@ -574,6 +666,47 @@ def run_history(now=None, days=HISTORY_DAYS):
             entry[1] += 1
         if started and (entry[2] is None or started > entry[2]):
             entry[2] = started
+    return result
+
+
+def read_run_log(path):
+    """(header fields, output text) of one execution log, or (None, '') if unreadable."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            content = f.read()
+    except OSError:
+        return None, ''
+    header, _sep, output = content.partition(OUTPUT_STARTED_MARKER)
+    fields = {k: v.strip() for k, v in re.findall(r'^(\w+):(.*)$', header, re.M)}
+    return fields, output.lstrip('\n')
+
+
+def last_runs(limit_per_script=1):
+    """{script name: [(start time, log path, fields), ...]} newest first, from the logs."""
+    folder = app_path('logs', 'processes')
+    result = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return result
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                header = f.read(4096).split(OUTPUT_STARTED_MARKER, 1)[0]
+        except OSError:
+            continue
+        fields = {k: v.strip() for k, v in re.findall(r'^(\w+):(.*)$', header, re.M)}
+        if not fields.get('script'):
+            continue
+        try:
+            started = datetime.fromtimestamp(int(fields.get('start_time', '0')) / 1000, timezone.utc)
+        except ValueError:
+            continue
+        result.setdefault(fields['script'], []).append((started, path, fields))
+    for script, runs in result.items():
+        runs.sort(key=lambda run: run[0], reverse=True)
+        del runs[limit_per_script:]
     return result
 
 

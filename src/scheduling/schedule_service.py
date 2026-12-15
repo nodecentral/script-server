@@ -8,7 +8,7 @@ from auth.user import User
 from config.config_service import ConfigService
 from execution.execution_service import ExecutionService
 from execution.id_generator import IdGenerator
-from scheduling import scheduling_job
+from scheduling import failure_alert, scheduling_job
 from scheduling.schedule_config import read_schedule_config, InvalidScheduleException
 from scheduling.scheduler import Scheduler
 from scheduling.scheduling_job import SchedulingJob
@@ -72,7 +72,8 @@ class ScheduleService:
         for job_path, job in jobs.items():
             self.schedule_job(job, job_path)
 
-    def create_job(self, script_name, parameter_values, incoming_schedule_config, user: User):
+    def create_job(self, script_name, parameter_values, incoming_schedule_config, user: User,
+                   alert_on_failure=''):
         if user is None:
             raise InvalidUserException('User id is missing')
 
@@ -98,7 +99,8 @@ class ScheduleService:
             if value_wrapper.user_value is not None:
                 normalized_values[parameter_name] = value_wrapper.user_value
 
-        job = SchedulingJob(id, user, schedule_config, script_name, normalized_values)
+        job = SchedulingJob(id, user, schedule_config, script_name, normalized_values,
+                            alert_on_failure=self._read_alert(alert_on_failure))
 
         job_path = self.save_job(job)
 
@@ -187,6 +189,9 @@ class ScheduleService:
             execution_id = self._execution_service.start_script(config, user)
             LOGGER.info('Started script #' + str(execution_id) + ' for ' + job.get_log_name())
 
+            # before the auto cleanup below, which forgets the execution and its exit code
+            self._alert_when_failed(job, execution_id)
+
             if config.scheduling_auto_cleanup:
                 def cleanup():
                     self._execution_service.cleanup_execution(execution_id, user)
@@ -198,10 +203,24 @@ class ScheduleService:
 
                 self.save_job(job)
 
-        except:
+        except Exception as e:
             LOGGER.exception('Failed to execute ' + job.get_log_name())
+            failure_alert.send_failure_alert(job, error=e)
 
         self.schedule_job(job, job_path)
+
+    def _alert_when_failed(self, job, execution_id):
+        if not job.alert_on_failure:
+            return
+
+        def check():
+            exit_code = self._execution_service.get_exit_code(execution_id)
+            if exit_code != 0:
+                LOGGER.info(job.get_log_name() + ' run #' + str(execution_id) + ' failed ('
+                            + str(exit_code) + '), sending an alert')
+                failure_alert.send_failure_alert(job, exit_code=exit_code)
+
+        self._execution_service.add_finish_listener(check, execution_id)
 
     def save_job(self, job: SchedulingJob):
         user = job.user
@@ -248,7 +267,15 @@ class ScheduleService:
                 raise ScheduleNotFoundException('Schedule #' + str(job_id) + ' no longer exists')
             return entry['job']
 
-    def update_job(self, job_id, parameter_values, incoming_schedule_config, enabled):
+    @staticmethod
+    def _read_alert(value):
+        try:
+            return failure_alert.normalize_alert(value)
+        except ValueError as e:
+            raise InvalidScheduleException(str(e))
+
+    def update_job(self, job_id, parameter_values, incoming_schedule_config, enabled,
+                   alert_on_failure=None):
         """Replaces a job's values, timing and paused state, keeping its id, owner and run count."""
         old_job = self.get_job(job_id)
 
@@ -283,8 +310,9 @@ class ScheduleService:
         if enabled and (not schedule_config.repeatable) and date_utils.is_past(schedule_config.start_datetime):
             raise InvalidScheduleException('That time has passed: pick a time in the future')
 
+        alert = old_job.alert_on_failure if alert_on_failure is None else self._read_alert(alert_on_failure)
         new_job = SchedulingJob(old_job.id, old_job.user, schedule_config, old_job.script_name,
-                                normalized_values, enabled)
+                                normalized_values, enabled, alert)
 
         with self._jobs_lock:
             old_entry = self._jobs.get(old_job.id)
@@ -322,6 +350,7 @@ class ScheduleService:
 
         execution_id = self._execution_service.start_script(config, job.user)
         LOGGER.info('Started script #' + str(execution_id) + ' for ' + job.get_log_name() + ' (run now)')
+        self._alert_when_failed(job, execution_id)
         return execution_id
 
     def stop(self):

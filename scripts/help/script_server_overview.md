@@ -21,10 +21,11 @@ On a new install, work down the Overview's **Next actions**. The usual first ste
 
 1. **Admin access.** If there's no cog at the top of the sidebar, only the NAS itself is an admin. Add `"access": {"admin_users": ["*"]}` to `conf/conf.json` and restart the container.
 2. **Folders.** The Overview's Storage tile should say *conf, scripts, data and logs are all on the NAS*. If not, add the missing bind mounts to the compose file. Anything not mounted is lost when the container is recreated.
-3. **Gitea.** In **Settings › Secrets Manager**, set `gitea | URL` and a token, then use **Settings › Import from Gitea** for each repo of scripts.
-4. **Secrets.** Open each imported script once: a script that needs a secret puts a *not set yet* entry in Secrets Manager. Pick each one there and type its value, then try them all with **Test a Secret**.
-5. **Alerts.** Set up Pushover or Prowl, and send a test from **Send Notification**.
-6. **A first backup** with **Backup**.
+3. **Gitea.** In **Settings › Secrets Manager**, set `gitea | URL` and a token, then use **Settings › Import from Gitea** with *Install all* to bring in every repo of scripts at once.
+4. **Secrets.** Open each imported script once: a script that needs a secret puts a *not set yet* entry in Secrets Manager. Secrets Manager opens on those; pick each one and type its value, then press **Test** next to each product in the list above the form.
+5. **Alerts.** Set up Pushover, Prowl or email, and send a test from **Send Notification**. When you schedule a script, set *If a run fails* so you hear about it.
+6. **A first backup** with **Backup**, after setting `backup | PASSWORD` so it's encrypted.
+7. **Services.** Run **Service Health**, then schedule it hourly with Alert on.
 
 Then open the Overview again. Each step it marks **Done** is finished.
 
@@ -60,16 +61,23 @@ The keys, tokens and addresses scripts use live in one store, `/app/data/secrets
 
 - **Secrets Viewer:** which secrets are set, and which a script asked for that have no value yet. Values are never shown. *Shown on opening.*
 - **Secret Ingredients Check:** reads every script for the secrets it asks for and compares them with the store. Use it when a script fails over a key. *Shown on opening.*
-- **Test a Secret:** tries each stored key against its service (an AI model, a share price, Paperless, Gitea, a test notification) and shows what came back. Run it after setting or changing a key. The banner lists what's set; Execute makes the calls.
+- **Test a Secret:** tries each stored key against its service (an AI model, a share price, Paperless, Gitea, a test notification or email) and shows what came back. Run it after setting or changing a key. The banner lists what's set; Execute makes the calls. Secrets Viewer's **Test** buttons run the same checks one product at a time.
 
 ## Tools · Notifications
 
-- **Send Notification:** sends a test, or any message, to your phone through Pushover or Prowl. The banner shows which is set up and your Pushover devices. Other scripts send their alerts through the same service.
+- **Send Notification:** sends a test, or any message, to your phone through Pushover or Prowl, or by email. The banner shows which is set up and your Pushover devices. Other scripts send their alerts through the same service, and so do schedules set to alert when a run fails.
+- **Send Email:** emails a message, or the last output of any script: a report page is sent as it looks, terminal output as text. Needs `smtp | HOST`, `USERNAME`, `PASSWORD` and `TO` in Secrets Manager.
 
 ## Tools · Storage
 
-- **Disk Usage:** the banner checks that the conf, scripts, data and logs folders are connected, and shows the free space. Pick a folder and press Execute for a tree of what uses the space. That reads every file, so it can take a while on a big folder.
-- **Backup:** saves conf and scripts (and data if you tick it) as one file in `/app/data/backups`, offered as a download. The banner lists the backups already kept and how old the last one is. Back up before importing a lot or changing settings.
+- **Disk Usage:** the banner checks that the conf, scripts, data and logs folders are connected, and shows the free space. Pick a folder and press Execute for a tree of what uses the space, or its 20 biggest folders. That reads every file, so it can take a while on a big folder.
+- **Find Duplicates:** lists files with the same content and the space the extra copies take. Read-only unless you ask it to move the extra copies: it shows what would move first, moves them into a `.duplicates_quarantine` folder only once you confirm, and *Undo the last move* puts them back. Nothing is ever deleted.
+- **Backup:** saves conf and scripts (and data if you tick it) as one file in `/app/data/backups`, offered as a download. The banner lists the backups already kept and how old the last one is. Back up before importing a lot or changing settings. With a `backup | PASSWORD` set in Secrets Manager, backups are encrypted (🔒), and each one gets a checksum so a damaged file is caught.
+- **Restore a Backup:** check a backup (it lists what's inside and confirms the password and checksum), or put chosen folders back. It makes a safety backup of how things are now first, so a restore can itself be undone.
+
+## Tools · Services
+
+- **Service Health:** checks every service URL in the Secrets Store (and any you type in) still answers, how fast, and how long an https certificate has left. It can also watch the NAS's public IP. The banner re-checks on opening. Schedule it hourly with Alert on: you're told only when something changes.
 
 ## Tools · Scripts
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Name: disk_usage.sh
-# Version: 1.4.0
+# Version: 1.5.0
 # Description: Confirms the docker-compose bind mounts (conf/scripts/data/logs)
 #              are actually connected, then shows a visual tree + df usage for
 #              a path picked from a dropdown populated live by
@@ -10,6 +10,8 @@
 #              or from Script-Server. --mounts-only (the runner's banner, 1.4.0)
 #              stops after the folder check and free space: the tree reads every
 #              file under the folder, too slow to run each time the page opens.
+#              --view biggest (1.5.0) lists the 20 biggest folders anywhere under
+#              the picked one instead of the tree, biggest first.
 
 set -euo pipefail
 
@@ -22,12 +24,14 @@ log_debug() {
 
 mount_point="${PARAM_MOUNT:-/app}"
 depth="${PARAM_DEPTH:-2}"
+view="${PARAM_VIEW:-tree}"
 mounts_only=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mount) mount_point="$2"; shift 2 ;;
     --depth) depth="$2"; shift 2 ;;
+    --view) view="$2"; shift 2 ;;
     --mounts-only) mounts_only=true; shift ;;
     *) shift ;;
   esac
@@ -64,7 +68,7 @@ if [ "$mounts_only" = "true" ]; then
   echo "== Free space =="
   df -h /app/data 2>/dev/null || df -h /app
   echo
-  echo "Pick a folder and a depth below, then Execute, to see what uses the space."
+  echo "Pick a folder below, then Execute, for a tree of what uses the space or its 20 biggest folders."
   exit 0
 fi
 
@@ -75,6 +79,26 @@ fi
 
 echo "== df -h $mount_point =="
 df -h "$mount_point"
+
+if [ "$view" = "biggest" ]; then
+  echo
+  echo "== The 20 biggest folders under $mount_point =="
+  echo "(a folder's size includes the folders inside it)"
+  # du lists every folder with its size in KB; the picked folder itself is left out.
+  du -k "$mount_point" 2>/dev/null | sort -rn | awk -v top="$mount_point" '
+    $2 != top && n < 20 {
+      size = $1 * 1024; unit = "B"
+      if (size >= 1024) { size /= 1024; unit = "K" }
+      if (size >= 1024) { size /= 1024; unit = "M" }
+      if (size >= 1024) { size /= 1024; unit = "G" }
+      if (size >= 1024) { size /= 1024; unit = "T" }
+      sub(/^[0-9]+[ \t]+/, "")
+      printf "  %7.1f%s  %s\n", size, unit, $0
+      n++
+    }
+    END { if (n == 0) print "  (no folders inside it)" }'
+  exit 0
+fi
 
 echo
 echo "== tree -h -L $depth $mount_point =="

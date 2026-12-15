@@ -1,0 +1,68 @@
+{
+  "_version": "1.0.0",
+  "name": "Find Duplicates",
+  "category": "Script Server",
+  "group": "Tools · Storage",
+  "summary": "Lists files with the same content and the space the extra copies take.",
+  "description": "Compares files by content (size, then SHA-256), not by name. Read-only unless you pick \"Move extra copies\": then it first shows what would move, and only moves them once you confirm. Moved copies go to .duplicates_quarantine inside the folder, nothing is ever deleted, and \"Undo the last move\" puts them back. A big folder (a media library) takes a while: every file of a shared size is read.",
+  "script_path": "find_duplicates.py",
+  "working_directory": "/app/scripts",
+  "output_format": "terminal",
+  "preload_script": {
+    "script": "python3 /app/scripts/find_duplicates.py --banner",
+    "output_format": "terminal"
+  },
+  "parameters": [
+    {
+      "name": "action",
+      "param": "--action",
+      "label": "Do",
+      "type": "list",
+      "values": ["report", "move", "undo"],
+      "values_ui_mapping": {"report": "List them (read-only)", "move": "Move extra copies (changes files)", "undo": "Undo the last move"},
+      "default": "report",
+      "ui": {"style": "buttons"}
+    },
+    {
+      "name": "folder",
+      "param": "--folder",
+      "label": "Folder",
+      "type": "editable_list",
+      "values": {"script": "/app/scripts/shared/list_mounts.sh", "shell": true},
+      "default": "/app/data",
+      "hint": "Pick one or type a path, e.g. /app/media/pictures",
+      "visible_if": {"action": {"not": "undo"}}
+    },
+    {
+      "name": "min_size_mb",
+      "param": "--min-size-mb",
+      "label": "Ignore files smaller than (MB)",
+      "type": "text",
+      "default": "1",
+      "description": "Small files (icons, settings) are often identical on purpose; 1 MB skips them. 0 checks everything.",
+      "visible_if": {"action": {"not": "undo"}}
+    },
+    {
+      "name": "keep",
+      "param": "--keep",
+      "label": "Keep",
+      "type": "list",
+      "values": ["shortest", "oldest", "newest"],
+      "values_ui_mapping": {"shortest": "The copy with the shortest path", "oldest": "The oldest copy", "newest": "The newest copy"},
+      "default": "shortest",
+      "description": "Which copy of each set stays where it is. The list marks it KEEP.",
+      "visible_if": {"action": {"not": "undo"}}
+    },
+    {
+      "name": "confirm",
+      "param": "--confirm",
+      "label": "I have checked the list",
+      "type": "list",
+      "values": ["false", "true"],
+      "values_ui_mapping": {"false": "No, show what would move", "true": "Yes, move them"},
+      "default": "false",
+      "ui": {"style": "buttons"},
+      "visible_if": {"action": "move"}
+    }
+  ]
+}

@@ -71,6 +71,13 @@
           </div>
         </template>
 
+        <div class="editor-row">
+          <label class="editor-label" for="schedule-alert">If a run fails</label>
+          <select id="schedule-alert" v-model="alertOnFailure" class="browser-default editor-select">
+            <option v-for="option in alertOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+        </div>
+
         <h6 class="editor-heading">Values</h6>
         <div v-if="formError" class="schedule-editor-error">{{ formError }} The values can't be changed.</div>
         <div v-else-if="!visibleParameters.length" class="editor-note">This script has nothing to fill in.</div>
@@ -142,6 +149,7 @@ import {axiosInstance} from '@/common/utils/axios_utils';
 import {parameterLabel} from '@/common/utils/parameterLabel';
 import {computeHidden, filterVisibleValues} from '@/main-app/utils/visibility';
 import {DAY_NAMES, fromLocalInput, toLocalInput} from './scheduleText';
+import {FAILURE_ALERT_OPTIONS} from '@/common/utils/failureAlert';
 
 function errorText(e) {
   return (e.response && (e.response.statusText || e.response.data)) || e.message || 'Failed';
@@ -163,6 +171,8 @@ export default {
       saveError: null,
       scriptName: null,
       enabled: true,
+      alertOnFailure: '',
+      alertOptions: FAILURE_ALERT_OPTIONS,
       executionsCount: 0,
       timing: null,
       parameters: [],
@@ -187,6 +197,7 @@ export default {
       const {schedule, form} = response.data;
       this.scriptName = schedule.scriptName;
       this.enabled = schedule.enabled;
+      this.alertOnFailure = schedule.alertOnFailure || '';
       this.executionsCount = schedule.schedule.executionsCount || 0;
       this.timing = this.readTiming(schedule.schedule);
       this.parameters = form.parameters || [];
@@ -369,7 +380,7 @@ export default {
         return;
       }
 
-      const body = {schedule, enabled: this.enabled};
+      const body = {schedule, enabled: this.enabled, alertOnFailure: this.alertOnFailure};
       if (!this.formError) {
         body.parameterValues = filterVisibleValues(this.parameters, this.values);
       }

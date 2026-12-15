@@ -45,7 +45,8 @@ class EveryDefaultHasATest(unittest.TestCase):
                           f'Test a Secret checks {product}, which secrets_defaults.json does not list')
 
     def test_dropdown_lines_parse_back_to_checks(self):
-        lines = secret_test.choices()
+        with mock.patch.object(secret_test, 'spec_products', return_value={}):
+            lines = secret_test.choices()
         self.assertEqual(secret_test.ALL_CHOICE, lines[0])
         self.assertEqual(['all'] + list(secret_test.CHECKS), [line.split(' | ')[0] for line in lines])
 

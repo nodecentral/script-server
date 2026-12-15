@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
-Version: 2.3.0
-Last updated: 2026-12-14
+Version: 2.4.0
+Last updated: 2026-12-15
 
 ## Platform Overview
 
@@ -232,13 +232,15 @@ category rules to the letter, as the example sibling repos copy (the
 user's call, 2026-12-14):
 - **Overview:** Script Server Overview, alone in the group, with its
   guide (`scripts/help/script_server_overview.md`) and itself as its
-  banner. Tiles: Secrets, Notifications, Storage, Scripts, Dependencies,
-  Settings (`scripts/shared/script_server_status.py`).
+  banner. Tiles: Secrets, Notifications, Storage, Services, Scripts,
+  Dependencies, Settings (`scripts/shared/script_server_status.py`).
 - **Tools · Secrets:** Secrets Viewer, Secret Ingredients Check, Test a
-  Secret. **Tools · Notifications:** Send Notification. **Tools ·
-  Storage:** Disk Usage, Backup. **Tools · Scripts:** MOTD, Lua Version
-  Check. **Tools · Dependencies:** View Capabilities. (All were one
-  `Tools` group from 2.1.0 to 3.3.0.)
+  Secret. **Tools · Notifications:** Send Notification, Send Email.
+  **Tools · Storage:** Disk Usage, Find Duplicates, Backup, Restore a
+  Backup. **Tools · Services:** Service Health (3.5.0, with a Services
+  tile). **Tools · Scripts:** MOTD, Lua Version Check. **Tools ·
+  Dependencies:** View Capabilities. (All were one `Tools` group from
+  2.1.0 to 3.3.0.)
 - `src/tests/script_server_overview_test.py` fails if the layout drifts:
   a runner added to the category must go in the Overview's Help tab
   (`GROUPS` in `script_server_overview.py`) and, if it's a tool, in a
@@ -2846,6 +2848,98 @@ edited one kept and logged, the Overview runner seeded.
 
 **Still needs** the user's check on the NAS, which is the first real test
 of `SHIPPED_VERSIONS` against runners installed by older images.
+
+### 2026-12-15 — v3.5.0: failed-run alerts, email, last run, Gitea all, Secrets Manager, backups
+
+The user's list for 3.5.0, plus the five tools proposed after the script
+collection surveys. Only the alerts and the last-run button touch the
+server or the frontend; the rest is scripts and runners.
+
+**Failed-run alerts (server):**
+- `src/scheduling/failure_alert.py` (new): `normalize_alert` (`True` →
+  `auto`; services `auto|pushover|prowl|email|all`), `send_failure_alert`
+  runs `notify_send.py` with `sys.executable -s` in a daemon thread
+  (90 s timeout), so a slow provider never holds the scheduler.
+- `SchedulingJob.alert_on_failure`, written to the file only when set
+  (an older server ignores it and sends nothing).
+- `ScheduleService`: `create_job`/`update_job` take it (`None` keeps the
+  old value); `_alert_when_failed` adds a finish listener ahead of
+  auto-cleanup and alerts on a non-zero exit code; a run that fails to
+  start alerts too; `run_now` alerts like a scheduled run.
+- `server.py`: `alertOnFailure` in AddSchedule, `_schedule_to_external`
+  and the admin PUT. Frontend: `common/utils/failureAlert.js`, an "If a run
+  fails" select in `SchedulePanel.vue` and `ScheduleEditor.vue`, an icon
+  in `SchedulesPage.vue`.
+
+- `SchedulePanel.vue`: upstream's "End:" `<div>` was never closed, so the
+  compiler closed it late and anything after the Repeat fields landed
+  inside them. Closed in place; the alert select now shows for one-time
+  schedules too.
+- No runner in this repo had `"scheduling": {"enabled": true}`, so the
+  Schedule button never showed for them. Service Health, Backup and Send
+  Email have it now.
+
+**Last run (frontend):** `main-app/components/scripts/LastRunButton.vue`
+(new, in `ScriptHeader.vue` before the Gitea cloud). It reads
+`history/execution_log/short` (search by name, newest first), picks the
+script's own last run (`pickLastRun`), goes red when it failed, reloads
+when a run of the open script finishes, and routes to `/history/<id>`
+(`/logs/<id>` on admin.html).
+
+**Scripts and runners:**
+- Email: `scripts/shared/email_send.py` (platform file; `smtp` HOST,
+  USERNAME, PASSWORD, TO, optional FROM; 465 SSL, else STARTTLS, refused
+  without it; `report_html` with inline styles), `notify_send.py` 1.2.0
+  `email` service, Send Notification 1.8.0, Send Email (new, with
+  `preload/send_email.py`), Test a Secret's `check_smtp`.
+- Import from Gitea 5.4.0: `--which one|installed|all`, `import_repo`
+  per repo, one failure doesn't stop the rest, exit 1 if any failed.
+- Secrets: `get_secret(..., test=spec)` / `get --test-url --test-header
+  --test-expect` store a test spec with the placeholder;
+  `secret_test.check_from_spec` runs it. Secrets Manager 2.1.0: `show`
+  filter (not set / set / all / new, default from `default-filter`),
+  `dropdown-entries <filter>`, fields shown by `visible_if`. Secrets
+  Viewer 1.10.0: a Test button per product, which starts Test a Secret
+  through `executions/start` from inside the iframe (Tornado's JSON has
+  no JSON content type, so the page parses the text).
+  `secrets_store.py` paths follow `SCRIPT_SERVER_APP_ROOT`.
+- Backups: `scripts/shared/backup_files.py` (platform file: list,
+  checksum, verify, decrypt stream), Backup 1.4.0 (`--encrypt auto|yes|no`,
+  openssl AES-256-CBC with PBKDF2 200000 from `backup | PASSWORD`, a
+  `.sha256` next to each, `-N` suffix for a second backup in one second,
+  `--dereference` when a top folder is a symlink, which otherwise saved an
+  empty backup; the dropdown value carries no age, so it can't go stale
+  before Execute),
+  Restore a Backup (new: check, or restore chosen folders after a safety
+  backup; staged in `/app/data`, tar members with absolute paths, `..` or
+  links skipped).
+- Service Health (new, Services tile): `service_health.py` checks stored
+  `URL`/`*_URL` secrets plus typed ones (HTTP < 500 is up), certificate
+  days (`openssl x509` for an untrusted one), public IP via api.ipify.org;
+  saves `/app/data/script_server/service_health.json`; `--alert` sends
+  only changes (down, back up, certificate steps 14/7/3/1, IP moved).
+  Exits 0 when a service is down, so a schedule's failure alert doesn't
+  repeat it.
+- Find Duplicates (new): size, then first 64 KB, then full SHA-256;
+  `--action move` previews until `--confirm true`, moves into
+  `<folder>/.duplicates_quarantine/<time>/`, journals each move before
+  making it, checks it, and `undo` reverses the last run. Refuses to move
+  while any part of the folder was unreadable.
+- Disk Usage 1.5.0: `--view biggest` (20 biggest folders, `du -k`).
+
+**MOTD and Secrets Viewer "run the same script"** (reported with this
+list): not reproduced. The runners are distinct, and in a browser both
+pages, opened directly, by hash and by sidebar, showed and ran their own
+script. Waiting for the user's steps on the NAS.
+
+**Verified:**
+- New tests: `email_send_test.py`, `scheduling/failure_alert_test.py`,
+  `import_from_gitea_test.py` (bare git repos over file://),
+  `secrets_filter_test.py`, `backup_restore_test.py`,
+  `storage_services_tools_test.py`, `LastRunButton_test.js`.
+- Frontend 752/752; `vue-cli-service build` clean.
+- Live server, Playwright at iPad Mini size: Secrets Manager's filter and
+  fields, and Secrets Viewer's Test button running a spec check inline.
 
 ## Upstream Sync Status
 

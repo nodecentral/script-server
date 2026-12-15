@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Name: secret_test.py
-# Version: 1.1.0
+# Version: 1.2.0
 # Description: Test a Secret - tries a secret from the Secrets Store against its real service and
 #              shows what came back: a reply from an AI model, a live share price, the latest
-#              inflation figure, your Paperless library, your Gitea repos, or a notification on
-#              your phone. Covers every secret listed in conf/secrets_defaults.json (a test in
+#              inflation figure, your Paperless library, your Gitea repos, a notification on
+#              your phone, or an email. Covers every secret listed in conf/secrets_defaults.json (a test in
 #              src/tests/secret_test_test.py fails if one is missing), so a new default always
 #              arrives with a way to try it.
 #
@@ -29,7 +29,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shared'))
-from secrets_store import get_secret, secrets_manager_link, dropdown_entry_label  # noqa: E402
+from secrets_store import (  # noqa: E402
+    dropdown_entry_label, get_secret, list_products, secrets_manager_link, test_spec, test_spec_keys,
+)
 
 TIMEOUT = 20
 DEFAULT_SYMBOL = 'AAPL'
@@ -420,6 +422,21 @@ def check_prowl(s, opts):
     return Result(True, '📱 Sent: check your phone', [('Prowl said', outcome)])
 
 
+def check_smtp(s, opts):
+    from email_send import EmailError, check_login, report_html, send_email
+    try:
+        greeting = check_login(s)
+        if not opts.notify:
+            return Result(True, 'The mail server accepts the login', [('Server', greeting)])
+        body = report_html('Test a Secret', '<p>Your email settings work. 🎉</p>'
+                           '<p>Scripts can now send reports like this one with '
+                           '<b>email_send.py</b>.</p>', footer='Sent by Script Server')
+        sent = send_email('Script Server: email works', html=body)
+    except EmailError as e:
+        raise CheckFailed(str(e))
+    return Result(True, '📧 Sent: check your inbox', [('Server', greeting), ('To', ', '.join(sent))])
+
+
 # --- Registry -------------------------------------------------------------------------------
 # product -> (label, group, keys it needs, check). Every product in conf/secrets_defaults.json
 # must be here (src/tests/secret_test_test.py checks it), with the same keys.
@@ -442,8 +459,66 @@ CHECKS = {
     'gitea': ('Gitea', 'Services', ['URL', 'TOKEN'], check_gitea),
     'pushover': ('Pushover', 'Notifications', ['TOKEN', 'USER_KEY'], check_pushover),
     'prowl': ('Prowl', 'Notifications', ['TOKEN'], check_prowl),
+    'smtp': ('Email (SMTP)', 'Notifications', ['HOST', 'USERNAME', 'PASSWORD', 'TO'], check_smtp),
 }
-ICONS = {'AI': '🤖', 'Finance': '📈', 'Services': '🗂️', 'Notifications': '🔔'}
+ICONS = {'AI': '🤖', 'Finance': '📈', 'Services': '🗂️', 'Notifications': '🔔', 'Other': '🔑'}
+
+
+# --- Products tested from a script's test spec (3.5.0) ----------------------------------------
+# A script that registers a secret says how to try it (secrets_store "Test spec"): one GET of a
+# sample URL. Those products are tested here without a check of their own.
+
+def check_from_spec(spec):
+    def check(s, opts):
+        def fill(text, quote_values):
+            for key, value in s.items():
+                text = text.replace('{' + key + '}',
+                                    urllib.parse.quote(value, safe='') if quote_values else value)
+            return text
+
+        base, sep, query = spec['url'].partition('?')
+        url = fill(base, False) + sep + fill(query, True)
+        headers = {name: fill(value, False) for name, value in spec.get('headers', {}).items()}
+        started = time.time()
+        status, payload = http_json(url, headers)
+        took = f'{(time.time() - started) * 1000:.0f} ms'
+        where = urllib.parse.urlsplit(url).netloc
+        expect_ok(status, payload, where)
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        if spec.get('expect') and spec['expect'] not in text:
+            raise CheckFailed(f'{where} answered {status}, but without "{spec["expect"]}"')
+        facts = [('Answered', f'HTTP {status} in {took}')]
+        if isinstance(payload, dict):
+            shown = [f'{k}: {v}' for k, v in payload.items() if isinstance(v, (str, int, float, bool))][:3]
+            if shown:
+                facts.append(('Said', '; '.join(shown)))
+        elif isinstance(payload, list):
+            facts.append(('Said', f'a list of {len(payload)}'))
+        return Result(True, f'{where} accepts the key', facts)
+    return check
+
+
+def spec_products():
+    """{product: (label, group, keys, check)} for products with a test spec and no CHECKS entry."""
+    result = {}
+    products = set(list_products())
+    try:
+        from secrets_store import load_discovered
+        products |= set(load_discovered())
+    except ImportError:
+        pass
+    for product in sorted(products - set(CHECKS)):
+        spec = test_spec(product)
+        if spec:
+            result[product] = (product, 'Other', test_spec_keys(spec), check_from_spec(spec))
+        # products with no spec can't be tested: Secrets Viewer shows no Test button for them
+    return result
+
+
+def all_checks():
+    checks = dict(CHECKS)
+    checks.update(spec_products())
+    return checks
 ALL_CHOICE = 'all | All secrets that are set'
 
 
@@ -451,12 +526,12 @@ def choices():
     """The Secret dropdown's lines, '<product> | <group>: <label>'. The runner fills its list
     from here (--choices), so a provider added to CHECKS appears without changing the runner,
     which an existing install never gets refreshed."""
-    return [ALL_CHOICE] + [f'{p} | {group}: {label}' for p, (label, group, _k, _c) in CHECKS.items()]
+    return [ALL_CHOICE] + [f'{p} | {group}: {label}' for p, (label, group, _k, _c) in all_checks().items()]
 
 
 def run_check(product, opts):
     """(product, Result or None if not set, missing keys, seconds)."""
-    label, _group, keys, check = CHECKS[product]
+    label, _group, keys, check = all_checks()[product]
     # register=False: this only tests what's configured. The defaults file already lists every
     # placeholder, so a miss here isn't a new requirement (see CLAUDE.md, Secrets Store).
     values = {k: get_secret(product, k, register=False) for k in keys}
@@ -470,7 +545,7 @@ def run_check(product, opts):
         result = Result(False, str(e))
     except Exception as e:  # a bug or an unexpected reply: say so, don't crash the page
         result = Result(False, f'unexpected {type(e).__name__}: {e}')
-    secrets = [v for k, v in values.items() if k != 'URL' and v and len(v) >= 6]
+    secrets = [v for k, v in values.items() if k not in NOT_SECRET and v and len(v) >= 6]
     for field in ('headline', 'quote', 'warning'):
         text = getattr(result, field)
         if text:
@@ -479,6 +554,8 @@ def run_check(product, opts):
     return product, result, [], time.time() - started
 
 
+# Keys that name a place or a person, not a credential: shown as they are.
+NOT_SECRET = {'URL', 'HOST', 'USERNAME', 'TO', 'FROM'}
 MASKED = re.compile(r'[\w.-]*?\*{3,}[\w-]*')
 
 
@@ -521,7 +598,7 @@ STYLE = """
 
 
 def card_html(product, result, missing, seconds):
-    label, group, keys, _check = CHECKS[product]
+    label, group, keys, _check = all_checks()[product]
     e = html.escape
     if result is None:
         picks = ', '.join(f'<b>{e(dropdown_entry_label(product, k))}</b>' for k in missing)
@@ -557,6 +634,8 @@ def parse_args():
     p.add_argument('--secret', default=env('PARAM_SECRET', 'all'),
                    help='a product name, or a line from --choices')
     p.add_argument('--choices', action='store_true', help='print the dropdown lines and exit')
+    p.add_argument('--testable', action='store_true',
+                   help='print {product: [keys]} for every product with a test, as JSON, and exit')
     p.add_argument('--symbol', default=env('PARAM_SYMBOL', DEFAULT_SYMBOL))
     p.add_argument('--prompt', default=env('PARAM_PROMPT', DEFAULT_PROMPT))
     p.add_argument('--ask-ai', default=env('PARAM_ASK_AI', 'yes'), choices=['yes', 'no'])
@@ -575,18 +654,23 @@ def main():
     if opts.choices:
         print('\n'.join(choices()), flush=True)
         return 0
-    if opts.secret != 'all' and opts.secret not in CHECKS:
-        print(f'Unknown secret "{html.escape(opts.secret)}". Choose one of: all, '
-              + ', '.join(sorted(CHECKS)), flush=True)
+    if opts.testable:
+        print(json.dumps({p: keys for p, (_l, _g, keys, _c) in all_checks().items()}), flush=True)
+        return 0
+    checks = all_checks()
+    if opts.secret != 'all' and opts.secret not in checks:
+        print(f'No test for "{html.escape(opts.secret)}": a script registering it can give a sample URL '
+              '(see SCRIPTING.md, Secrets). Tests exist for: all, '
+              + html.escape(', '.join(sorted(checks))), flush=True)
         return 2
 
-    products = list(CHECKS) if opts.secret == 'all' else [opts.secret]
+    products = list(checks) if opts.secret == 'all' else [opts.secret]
     print(STYLE, flush=True)
 
     if opts.secret == 'all':
         # Only test what's set; list the rest at the end.
         results = {}
-        to_run = [p for p in products if all(get_secret(p, k, register=False) for k in CHECKS[p][2])]
+        to_run = [p for p in products if all(get_secret(p, k, register=False) for k in checks[p][2])]
         unset = [p for p in products if p not in to_run]
         print(f'<div class="meta">Testing {len(to_run)} of {len(products)} secrets '
               f'({len(unset)} not set). Results appear as they finish.</div>', flush=True)

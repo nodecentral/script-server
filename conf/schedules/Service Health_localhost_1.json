@@ -1,0 +1,24 @@
+{
+  "id": "1",
+  "user": {
+    "user_id": "127.0.0.1",
+    "audit_names": {
+      "ip": "127.0.0.1",
+      "hostname": "localhost"
+    }
+  },
+  "schedule": {
+    "repeatable": true,
+    "start_datetime": "2026-12-15T00:10:00.000000Z",
+    "executions_count": 0,
+    "repeat_unit": "days",
+    "repeat_period": 1
+  },
+  "script_name": "Service Health",
+  "parameter_values": {
+    "urls": "",
+    "public_ip": "Yes",
+    "alert": "No"
+  },
+  "alert_on_failure": "auto"
+}

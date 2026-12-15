@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: secrets_manager.py
-# Version: 2.0.0
+# Version: 2.1.0
 # Description: Sets, updates, or deletes an entry in the categorized secrets
 #              store (/app/data/secrets.json via scripts/shared/secrets_store.py)
 #              - e.g. product "gitea" holding TOKEN, product "finnhub" holding
@@ -28,6 +28,9 @@
 #              "+ CREATE NEW ENTRY (fill in New Product + New Key below)"
 #              --new_product finnhub --new_key API_KEY --value secret123
 #              --description "Used by X for Y") or from Script-Server.
+#              2.1.0: --show (the form's Show field) narrows the Entry list to what still
+#              needs a value or what's set; --show new creates an entry from New Product and
+#              New Key, with no Entry pick needed.
 
 import argparse
 import html
@@ -39,8 +42,8 @@ from secrets_store import NEW_ENTRY_SENTINEL, delete_secret, remove_placeholder,
 import secrets_viewer  # noqa: E402
 
 
-def parse_entry(entry, new_product, new_key):
-    if entry == NEW_ENTRY_SENTINEL:
+def parse_entry(entry, new_product, new_key, show='all'):
+    if show == 'new' or entry == NEW_ENTRY_SENTINEL:
         product = (new_product or '').strip()
         key = (new_key or '').strip()
         if not product or not key:
@@ -48,6 +51,8 @@ def parse_entry(entry, new_product, new_key):
                                  'entry (e.g. Product: finnhub, Key: API_KEY).')
         return product, key, None
 
+    if entry.startswith('--'):
+        return None, None, 'Nothing to pick in this list - choose another Show option.'
     parts = [p.strip() for p in entry.split('|')]
     if len(parts) < 2 or not parts[0] or not parts[1]:
         return None, None, f'Could not parse selected entry: {entry!r}'
@@ -57,8 +62,10 @@ def parse_entry(entry, new_product, new_key):
 def render_result(success, message):
     print(secrets_viewer.STYLE)
     banner_class = 'action-banner' if success else 'action-banner error'
+    print(getattr(secrets_viewer, 'TEST_STYLE', ''))
     print(f'<div class="{banner_class}">{html.escape(message)}</div>')
     secrets_viewer.render_body()
+    print(getattr(secrets_viewer, 'TEST_SCRIPT', ''))
 
 
 def fail(message):
@@ -68,6 +75,8 @@ def fail(message):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--show', default=os.environ.get('PARAM_SHOW', 'all'),
+                        choices=['all', 'not_set', 'set', 'new'])
     parser.add_argument('--entry', default=os.environ.get('PARAM_ENTRY', ''))
     parser.add_argument('--new_product', default=os.environ.get('PARAM_NEW_PRODUCT', ''))
     parser.add_argument('--new_key', default=os.environ.get('PARAM_NEW_KEY', ''))
@@ -76,11 +85,11 @@ def main():
     parser.add_argument('--description', default=os.environ.get('PARAM_DESCRIPTION', ''))
     args = parser.parse_args()
 
-    if not args.entry:
+    if not args.entry and args.show != 'new':
         fail('No entry selected.')
         return
 
-    product, key, error = parse_entry(args.entry, args.new_product, args.new_key)
+    product, key, error = parse_entry(args.entry, args.new_product, args.new_key, args.show)
     if error:
         fail(error)
         return

@@ -1,0 +1,67 @@
+{
+  "_version": "1.0.0",
+  "name": "Service Health",
+  "category": "Script Server",
+  "group": "Tools · Services",
+  "summary": "Checks the services your scripts rely on still answer, and their certificates.",
+  "description": "Checks every URL stored in the Secrets Store (gitea | URL, paperless | URL, ...) and any addresses typed below: does it answer, how fast, and how many days an https certificate has left. Can also check the NAS's public IP address. The result is saved for the Script Server Overview. Schedule it hourly with Alert on: a notification is sent only when something changes (a service goes down or comes back, a certificate is near expiry, the public IP moves). The banner re-checks the stored URLs each time the page opens.",
+  "script_path": "service_health.py",
+  "working_directory": "/app/scripts",
+  "output_format": "terminal",
+  "preload_script": {
+    "script": "python3 /app/scripts/service_health.py --preload",
+    "output_format": "terminal"
+  },
+  "scheduling": {
+    "enabled": true
+  },
+  "parameters": [
+    {
+      "name": "urls",
+      "param": "--urls",
+      "label": "More addresses",
+      "type": "text",
+      "placeholder": "http://10.0.0.41:8777, https://nas.example.com",
+      "hint": "Optional. Comma separated; stored service URLs are always checked.",
+      "description": "Addresses to check as well as the URLs stored in the Secrets Store. Use the NAS IP and the published port (http://10.0.0.41:8777), not a container name: container names don't resolve here."
+    },
+    {
+      "name": "public_ip",
+      "param": "--public-ip",
+      "label": "Check the public IP",
+      "type": "list",
+      "values": [
+        "yes",
+        "no"
+      ],
+      "values_ui_mapping": {
+        "yes": "Yes",
+        "no": "No"
+      },
+      "default": "yes",
+      "ui": {
+        "style": "buttons"
+      },
+      "description": "Asks api.ipify.org for the NAS's public address and says when it changes (useful when a DNS name or a VPN points at home)."
+    },
+    {
+      "name": "alert",
+      "param": "--alert",
+      "label": "Alert",
+      "type": "list",
+      "values": [
+        "no",
+        "yes"
+      ],
+      "values_ui_mapping": {
+        "no": "No",
+        "yes": "When something changes"
+      },
+      "default": "no",
+      "ui": {
+        "style": "buttons"
+      },
+      "description": "Sends a notification (Pushover, Prowl or email, whichever is set up) when a service goes down or comes back, a certificate has 14, 7, 3 or 1 days left, or the public IP changes. Nothing is sent when nothing changed."
+    }
+  ]
+}

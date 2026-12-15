@@ -22,6 +22,8 @@
 #
 # Consuming a secret from Lua/bash (or anything that can shell out):
 #   python3 /app/scripts/shared/secrets_store.py get finnhub API_KEY "used by Portfolio Prices"
+#   ... get sonarr API_KEY "used by X" --test-url '{URL}/api/v3/system/status' \
+#       --test-header 'X-Api-Key: {API_KEY}'      (optional, see "Test spec" below)
 # prints just the raw value to stdout (nothing else), exit code 1 if unset (and
 # registers a placeholder, same as get_secret() - the purpose argument is optional) -
 # same "shell out to a Python helper" pattern used for JSON in Lua elsewhere
@@ -59,6 +61,15 @@
 # dropdown -> types the value. Nothing a script shows ever sends the user to
 # "+ CREATE NEW ENTRY" - that sentinel is only for ad hoc secrets no script
 # asks for (see CLAUDE.md, "Real confusion", round 4).
+#
+# Test spec (3.5.0): a script that registers a secret should also say how to try it, so
+# Secrets Viewer's Test button and Test a Secret can check it without code of their own:
+#   get_secret('sonarr', 'API_KEY', 'used by Media Scan',
+#              test={'url': '{URL}/api/v3/system/status', 'headers': {'X-Api-Key': '{API_KEY}'}})
+# {KEY} is replaced by that key of the same product (URL-encoded inside the query string). One
+# read-only GET: a 2xx answer means it works, 401/403 means the key was refused. Optional
+# 'expect': text the reply must contain. conf/secrets_defaults.json entries may carry the same
+# "test" object. Never put a real value in a spec - only {KEY} placeholders.
 
 import html
 import json
@@ -66,7 +77,9 @@ import os
 import sys
 import time
 
-STORE_PATH = '/app/data/secrets.json'
+# SCRIPT_SERVER_APP_ROOT moves /app (tests run scripts against a temporary one)
+APP_ROOT = os.environ.get('SCRIPT_SERVER_APP_ROOT', '/app')
+STORE_PATH = os.path.join(APP_ROOT, 'data', 'secrets.json')
 
 # Since v2.0.0 Secrets Manager is a placement=settings runner: it lives in admin.html's Settings
 # tab bar (route /settings/<encodeURIComponent(name)>), no longer in the user view's sidebar -
@@ -84,7 +97,7 @@ SECRETS_MANAGER_PAGE = 'admin.html#/settings/'
 # pull can add new known integrations without ever touching or clobbering real stored values.
 # Add an entry here whenever a script is wired to call get_secret() for a product/key that isn't
 # in this list yet.
-KNOWN_INTEGRATIONS_PATH = '/app/conf/secrets_defaults.json'
+KNOWN_INTEGRATIONS_PATH = os.path.join(APP_ROOT, 'conf', 'secrets_defaults.json')
 
 # Placeholders self-registered at runtime by get_secret() on a miss - {product: {key:
 # {first_seen, requested_by: {script: purpose}}}}. NAS-local and gitignored, alongside
@@ -92,7 +105,7 @@ KNOWN_INTEGRATIONS_PATH = '/app/conf/secrets_defaults.json'
 # git and hand-curated, so a later git pull/deploy of it would silently wipe any entry
 # auto-written there. Holds no secret values at all (names + purpose text only) - the only thing
 # that needs protecting is a value, and values only ever live in STORE_PATH.
-DISCOVERED_PATH = '/app/data/secrets_discovered.json'
+DISCOVERED_PATH = os.path.join(APP_ROOT, 'data', 'secrets_discovered.json')
 
 # Deliberately loud and self-explanatory, not just "-- new entry --": Script-Server has no way to
 # hide the New Product/New Key fields unless this exact sentinel is picked, so the dropdown option
@@ -149,20 +162,86 @@ def load_known_integrations():
     ]
 
 
-def get_secret(product, key, purpose='', register=True):
+def get_secret(product, key, purpose='', register=True, test=None):
     """Returns the raw secret value, or None if the product/key doesn't exist.
 
     On a miss, also self-registers a placeholder (see register_placeholder()) so the secret shows
     up in Secrets Manager/Viewer ready to be filled in - pass a short purpose (what it's needed
     for) so whoever fills it in knows why. Pass register=False only for a lookup that isn't a real
     requirement, e.g. resolving a key the user just picked from a dropdown of existing keys (a miss
-    there means a stale pick, not a secret any script needs)."""
+    there means a stale pick, not a secret any script needs).
+
+    test: optional test spec (see "Test spec" in the header), recorded with the placeholder - or,
+    for a secret that is already set, recorded once so its Test button appears."""
     store = load_store()
     entry = store.get(product, {}).get(key)
     value = entry.get('value') if entry else None
     if value is None and register:
-        register_placeholder(product, key, purpose)
+        register_placeholder(product, key, purpose, test=test)
+    elif test and register:
+        record_test_spec(product, key, test)
     return value
+
+
+def valid_test_spec(spec):
+    """The spec cleaned up ({'url', 'headers', 'expect'}), or None if it isn't usable."""
+    if not isinstance(spec, dict):
+        return None
+    url = spec.get('url')
+    if not isinstance(url, str) or not (url.startswith(('http://', 'https://', '{'))):
+        return None
+    headers = spec.get('headers') or {}
+    if not isinstance(headers, dict) or not all(isinstance(v, str) for v in headers.values()):
+        return None
+    result = {'url': url, 'headers': {str(k): v for k, v in headers.items()}}
+    if isinstance(spec.get('expect'), str) and spec['expect']:
+        result['expect'] = spec['expect']
+    return result
+
+
+def record_test_spec(product, key, test):
+    """Stores a test spec next to the placeholder record (only when it changed). Never raises."""
+    try:
+        spec = valid_test_spec(test)
+        if spec is None:
+            return
+        discovered = load_discovered()
+        entry = discovered.setdefault(product, {}).setdefault(key, {})
+        if entry.get('test') == spec:
+            return
+        entry['test'] = spec
+        _save_discovered(discovered)
+    except Exception:
+        pass
+
+
+def test_spec(product):
+    """The test spec for a product, from conf/secrets_defaults.json first, then from what a
+    script registered; None when nobody said how to test it."""
+    if os.path.exists(KNOWN_INTEGRATIONS_PATH):
+        try:
+            with open(KNOWN_INTEGRATIONS_PATH) as f:
+                for entry in json.load(f):
+                    if entry.get('product') == product and valid_test_spec(entry.get('test')):
+                        return valid_test_spec(entry['test'])
+        except (OSError, ValueError, AttributeError):
+            pass
+    for _key, record in sorted(load_discovered().get(product, {}).items()):
+        spec = valid_test_spec(record.get('test')) if isinstance(record, dict) else None
+        if spec:
+            return spec
+    return None
+
+
+def test_spec_keys(spec):
+    """The keys a spec uses, in order: '{URL}/x?k={API_KEY}' -> ['URL', 'API_KEY']."""
+    import re
+    text = spec['url'] + ' ' + ' '.join(spec.get('headers', {}).values())
+    keys = []
+    for key in re.findall(r'\{([A-Za-z0-9_]+)\}', text):
+        if key not in keys:
+            keys.append(key)
+    return keys
 
 
 def _requesting_script():
@@ -195,12 +274,14 @@ def _save_discovered(discovered):
     os.replace(tmp_path, DISCOVERED_PATH)
 
 
-def register_placeholder(product, key, purpose='', requested_by=None):
+def register_placeholder(product, key, purpose='', requested_by=None, test=None):
     """Records that a script needs product.key, so it appears as a "not set yet" entry in
     Secrets Manager/Viewer. Only writes when something is actually new (a new product/key, a new
     requesting script, or a purpose where there was none), not on every miss. Never raises -
     this runs inside get_secret(), and failing to record a placeholder (e.g. run standalone with
     no /app/data) must never break the actual lookup."""
+    if test:
+        record_test_spec(product, key, test)
     try:
         requested_by = requested_by or _requesting_script()
         discovered = load_discovered()
@@ -352,7 +433,7 @@ def list_known_placeholders():
     discovered = load_discovered()
 
     def requested_by_text(product, key):
-        requesters = discovered.get(product, {}).get(key, {}).get('requested_by', {})
+        requesters = discovered.get(product, {}).get(key, {}).get('requested_by', {}) or {}
         return '; '.join(f'{script}: {purpose}' if purpose else script
                          for script, purpose in sorted(requesters.items()))
 
@@ -363,7 +444,10 @@ def list_known_placeholders():
         seen.add((product, key))
         result.append((product, key, description, 'defaults'))
     for product, keys in discovered.items():
-        for key in keys:
+        for key, record in keys.items():
+            # a record holding only a test spec (the secret was already set) isn't a request
+            if not (isinstance(record, dict) and record.get('requested_by')):
+                continue
             if (product, key) not in seen:
                 seen.add((product, key))
                 result.append((product, key, 'requested by ' + requested_by_text(product, key),
@@ -386,11 +470,31 @@ def list_entries_metadata():
 
 
 def _cmd_get(args):
-    if len(args) not in (2, 3):
-        print('Usage: secrets_store.py get <product> <key> [purpose]', file=sys.stderr)
+    test, headers, rest = None, {}, []
+    i = 0
+    while i < len(args):
+        if args[i] in ('--test-url', '--test-header', '--test-expect') and i + 1 < len(args):
+            option, argument = args[i], args[i + 1]
+            if option == '--test-url':
+                test = dict(test or {}, url=argument)
+            elif option == '--test-expect':
+                test = dict(test or {}, expect=argument)
+            else:
+                name, _sep, header_value = argument.partition(':')
+                headers[name.strip()] = header_value.strip()
+            i += 2
+            continue
+        rest.append(args[i])
+        i += 1
+    if test is not None:
+        test['headers'] = headers
+    if len(rest) not in (2, 3):
+        print('Usage: secrets_store.py get <product> <key> [purpose] [--test-url URL] '
+              '[--test-header "Name: value"] [--test-expect TEXT]', file=sys.stderr)
         sys.exit(1)
+    args = rest
     purpose = args[2] if len(args) == 3 else ''
-    value = get_secret(args[0], args[1], purpose)
+    value = get_secret(args[0], args[1], purpose, test=test)
     if value is None:
         print(f'No secret set for {args[0]}.{args[1]} - pick "{dropdown_entry_label(args[0], args[1])}" '
               'from Secrets Manager\'s Entry dropdown and set its value.', file=sys.stderr)
@@ -403,18 +507,39 @@ def _cmd_list_products(_args):
         print(product)
 
 
-def _cmd_dropdown_entries(_args):
+FILTERS = ('all', 'not_set', 'set', 'new')
+
+
+def _cmd_default_filter(_args):
+    """Secrets Manager's Show default: what still needs a value, if anything does."""
+    print('not_set' if list_known_placeholders() else 'set')
+
+
+def _cmd_dropdown_entries(args):
     # Four pipe-delimited fields, always in this order, even when description is empty (a
     # trailing " | " with nothing after it) - Secrets Manager's runner JSON relies on this fixed
     # shape via "copy_from" (segment 0 = product, 1 = key, 3 = description) to pre-fill New
     # Product/New Key/Description from whichever entry is picked. Don't fold description back
     # into the status text (segment 2) the way an earlier version did - that made it unreachable
     # as a clean segment for copy_from to pick out.
-    print(NEW_ENTRY_SENTINEL)
-    for product, key, updated_at, _length, description in list_entries_metadata():
-        print(f'{product} | {key} | ✓ set - last updated {updated_at} | {description}')
-    for product, key, description, _source in list_known_placeholders():
-        print(f'{product} | {key} | ○ not set yet | {description}')
+    #
+    # Optional filter (3.5.0, Secrets Manager's Show field): all (the default, as before),
+    # not_set, set, or new (only the create sentinel).
+    which = args[0] if args and args[0] in FILTERS else 'all'
+    if which in ('all', 'new'):
+        print(NEW_ENTRY_SENTINEL)
+    if which in ('all', 'set'):
+        entries = list_entries_metadata()
+        for product, key, updated_at, _length, description in entries:
+            print(f'{product} | {key} | ✓ set - last updated {updated_at} | {description}')
+        if which == 'set' and not entries:
+            print('-- nothing set yet | | | ')
+    if which in ('all', 'not_set'):
+        placeholders = list_known_placeholders()
+        for product, key, description, _source in placeholders:
+            print(f'{product} | {key} | ○ not set yet | {description}')
+        if which == 'not_set' and not placeholders:
+            print('-- nothing waiting for a value | | | ')
 
 
 def _cmd_dropdown_product(args):
@@ -429,7 +554,8 @@ def _cmd_dropdown_product(args):
 
 def main():
     if len(sys.argv) < 2:
-        print('Usage: secrets_store.py <get|list-products|dropdown-entries|dropdown-product> [args...]',
+        print('Usage: secrets_store.py <get|list-products|dropdown-entries [filter]|default-filter|'
+              'dropdown-product> [args...]',
               file=sys.stderr)
         sys.exit(1)
 
@@ -438,6 +564,7 @@ def main():
         'get': _cmd_get,
         'list-products': _cmd_list_products,
         'dropdown-entries': _cmd_dropdown_entries,
+        'default-filter': _cmd_default_filter,
         'dropdown-product': _cmd_dropdown_product,
     }
     if command not in commands:

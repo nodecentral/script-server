@@ -864,6 +864,7 @@ class AddSchedule(StreamUploadRequestHandler):
 
         schedule_config = custom_json.loads(parameter_values['__schedule_config'])
         del parameter_values['__schedule_config']
+        alert_on_failure = schedule_config.pop('alertOnFailure', '') if isinstance(schedule_config, dict) else ''
 
         try:
             # loads the runner too (dropdown and default scripts), so off the IOLoop
@@ -872,7 +873,8 @@ class AddSchedule(StreamUploadRequestHandler):
                 execution_info.script,
                 parameter_values,
                 external_model.parse_external_schedule(schedule_config),
-                user)
+                user,
+                alert_on_failure)
         except (UnavailableScriptException, InvalidScheduleException) as e:
             raise tornado.web.HTTPError(422, reason=str(e))
         except InvalidValueException as e:
@@ -1005,6 +1007,7 @@ def _schedule_to_external(job, next_time):
         'scriptName': job.script_name,
         'user': job.user.get_audit_name(),
         'enabled': job.enabled,
+        'alertOnFailure': job.alert_on_failure,
         'status': status,
         'nextRun': date_utils.to_iso_string(next_time) if next_time else None,
         'parameterValues': job.parameter_values,
@@ -1078,7 +1081,8 @@ class AdminScheduleEndpoint(BaseRequestHandler):
                 job_id,
                 body.get('parameterValues'),
                 external_model.parse_external_schedule(schedule) if schedule is not None else None,
-                body.get('enabled'))
+                body.get('enabled'),
+                body.get('alertOnFailure'))
         except ScheduleNotFoundException as e:
             raise tornado.web.HTTPError(404, reason=str(e))
         except (UnavailableScriptException, InvalidScheduleException) as e:

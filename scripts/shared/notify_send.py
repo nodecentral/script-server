@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Name: shared/notify_send.py
-# Version: 1.1.0
-# Description: Send a push notification from any script, through Pushover or Prowl, whichever
-#              is set up in the Secrets Store. Platform file (tools/PLATFORM_FILES): shipped by
+# Version: 1.2.0
+# Description: Send a notification from any script, through Pushover, Prowl or email
+#              (shared/email_send.py), whichever is set up in the Secrets Store. Platform file (tools/PLATFORM_FILES): shipped by
 #              Script-Server and refreshed on every start, so don't copy it into a sibling repo.
 #              Standard library only.
 #
@@ -24,8 +24,9 @@
 #   python3 /app/scripts/shared/notify_send.py --title 'Tariff Watch' --message 'Price low' \
 #       --priority 1 --purpose 'used by Tariff Watch' [--sound cashregister] [--application X]
 #
-# Which service: service=None (default) uses the first one fully set up, Pushover then Prowl;
-# 'all' sends to every one set up; 'pushover' / 'prowl' forces one. When none is set up, the
+# Which service: service=None (default) uses the first one fully set up, Pushover, then Prowl,
+# then email; 'all' sends to every one set up; 'pushover' / 'prowl' / 'email' forces one.
+# Email sends the title as the subject and the message (plus the link) as the body. When none is set up, the
 # secrets of both are registered as "not set yet" placeholders in Secrets Manager (with the
 # purpose given), and NotifyError says which entries to pick there.
 #
@@ -69,6 +70,7 @@ PUSHOVER_BUILTIN_SOUNDS = [
 SERVICES = {
     'pushover': [('pushover', 'TOKEN'), ('pushover', 'USER_KEY')],
     'prowl': [('prowl', 'TOKEN')],
+    'email': [('smtp', key) for key in ('HOST', 'USERNAME', 'PASSWORD', 'TO')],
 }
 
 
@@ -228,7 +230,19 @@ def pushover_devices():
     return list(data.get('devices') or []), ''
 
 
+def send_email_notification(title, message, url='', **options):
+    from email_send import EmailError, send_email
+    text = message + (f'\n\n{url}' if url else '')
+    try:
+        sent = send_email(title, text=text, to=options.get('to') or None)
+    except EmailError as e:
+        raise NotifyError(str(e))
+    return 'emailed ' + ', '.join(sent)
+
+
 def _send_one(service, credentials, title, message, priority, url, options):
+    if service == 'email':
+        return send_email_notification(title, message, url, **options)
     if service == 'pushover':
         return send_pushover(credentials[0], credentials[1], title, message, priority, url,
                              **options)
@@ -236,20 +250,20 @@ def _send_one(service, credentials, title, message, priority, url, options):
 
 
 def send_detailed(title, message, priority=0, url='', service=None, purpose='',
-                  pushover=None, prowl=None):
+                  pushover=None, prowl=None, email=None):
     """Like send(), but returns [(service, result text)] and, when 'all' partly fails,
     also [(service, error)] as the second item: (sent, failed)."""
     if not message:
         raise NotifyError('no message to send')
     title = title or 'Script-Server'
-    options = {'pushover': dict(pushover or {}), 'prowl': dict(prowl or {})}
+    options = {'pushover': dict(pushover or {}), 'prowl': dict(prowl or {}), 'email': dict(email or {})}
 
     if service in (None, '', 'all', 'auto'):
         candidates = list(SERVICES)
     elif service in SERVICES:
         candidates = [service]
     else:
-        raise NotifyError(f'unknown service "{service}" (expected pushover, prowl or all)')
+        raise NotifyError(f'unknown service "{service}" (expected pushover, prowl, email or all)')
 
     ready = [(s, _credentials(s)) for s in candidates]
     ready = [(s, creds) for s, creds in ready if creds]
@@ -279,13 +293,16 @@ def send_detailed(title, message, priority=0, url='', service=None, purpose='',
     return sent, failed
 
 
-def send(title, message, priority=0, url='', service=None, purpose='', pushover=None, prowl=None):
+def send(title, message, priority=0, url='', service=None, purpose='', pushover=None, prowl=None,
+         email=None):
     """Sends a notification and returns the list of services it went through.
 
     service: None = first set up (Pushover, then Prowl); 'all' = every one set up;
-    'pushover' / 'prowl' = that one only. pushover / prowl: provider-only options (see the
-    header). Raises NotifyError when nothing could be sent."""
-    sent, _failed = send_detailed(title, message, priority, url, service, purpose, pushover, prowl)
+    'pushover' / 'prowl' / 'email' = that one only. pushover / prowl / email: provider-only
+    options (see the header; email: {'to': 'a@b.c'}). Raises NotifyError when nothing could
+    be sent."""
+    sent, _failed = send_detailed(title, message, priority, url, service, purpose, pushover, prowl,
+                                  email)
     return [s for s, _result in sent]
 
 
@@ -311,7 +328,7 @@ def main():
     parser.add_argument('--message', required=True)
     parser.add_argument('--priority', type=int, default=0, help='-2 .. 2')
     parser.add_argument('--url', default='')
-    parser.add_argument('--service', default='', help='pushover, prowl or all (default: first set up)')
+    parser.add_argument('--service', default='', help='pushover, prowl, email or all (default: first set up)')
     parser.add_argument('--purpose', default='', help='why the alert is needed, shown in Secrets Manager')
     parser.add_argument('--url-title', default='', help='Pushover: text for the link')
     parser.add_argument('--sound', default='', help='Pushover: sound name')
@@ -320,6 +337,7 @@ def main():
                         help='Pushover: message formatting')
     parser.add_argument('--ttl', default='', help='Pushover: seconds until the message is deleted')
     parser.add_argument('--application', default='', help='Prowl: sender name')
+    parser.add_argument('--to', default='', help='Email: recipients (default: smtp.TO)')
     parser.add_argument('--json', action='store_true', help='print the result as JSON')
     args = parser.parse_args()
 
@@ -328,7 +346,7 @@ def main():
             args.title, args.message, args.priority, args.url, args.service or None, args.purpose,
             pushover={'url_title': args.url_title, 'sound': args.sound, 'device': args.device,
                       'format': args.format, 'ttl': args.ttl},
-            prowl={'application': args.application})
+            prowl={'application': args.application}, email={'to': args.to})
     except NotifyError as e:
         print(f'Not sent: {e}', file=sys.stderr, flush=True)
         if args.json:

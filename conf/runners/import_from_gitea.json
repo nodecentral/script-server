@@ -1,8 +1,8 @@
 {
-  "_version": "5.3.0",
+  "_version": "5.4.0",
   "name": "Import from Gitea",
   "placement": "settings",
-  "description": "Mirrors a Gitea repo's top-level scripts/ + runners/ folders into this instance (scripts/ -> /app/scripts, runners/ -> /app/conf/runners). Overwrites existing files with the latest version, and REMOVES files that this same source previously imported but no longer has upstream (e.g. you deleted/renamed a script in Gitea) - only files previously imported from this exact url+owner+repo are ever candidates for removal, nothing else under scripts/ or conf/runners/ is touched. Dry-run by default (lists every file with its installed and Gitea version, when it last changed in Gitea, and whether it is new, an update or OLDER than what's installed - writes nothing) - check 'apply' to actually sync. Once imported, admins get a one-tap update button (cloud icon) in each imported script's header that re-imports its repo straight away. No Gitea URL field here either: both the URL and its token(s) live in the Secrets Store's 'gitea' product (key URL, plus one or more token keys) via Secrets Manager - the banner (before you click Run) checks both are set and confirms the token actually works. Repo below then lists live 'owner/repo' options straight from Gitea for that token, no owner/username to type separately. The manual 'token' field is a one-off override for the actual import step only - Script-Server does not allow a masked/secure field to drive a dropdown, so it can't populate Repo live; use Manual Repo below in that case.",
+  "description": "Mirrors a Gitea repo's (or, with Which repos, every repo already imported, or every repo the token can see) top-level scripts/ + runners/ folders into this instance (scripts/ -> /app/scripts, runners/ -> /app/conf/runners). Overwrites existing files with the latest version, and REMOVES files that this same source previously imported but no longer has upstream (e.g. you deleted/renamed a script in Gitea) - only files previously imported from this exact url+owner+repo are ever candidates for removal, nothing else under scripts/ or conf/runners/ is touched. Dry-run by default (lists every file with its installed and Gitea version, when it last changed in Gitea, and whether it is new, an update or OLDER than what's installed - writes nothing) - check 'apply' to actually sync. Once imported, admins get a one-tap update button (cloud icon) in each imported script's header that re-imports its repo straight away. No Gitea URL field here either: both the URL and its token(s) live in the Secrets Store's 'gitea' product (key URL, plus one or more token keys) via Secrets Manager - the banner (before you click Run) checks both are set and confirms the token actually works. Repo below then lists live 'owner/repo' options straight from Gitea for that token, no owner/username to type separately. The manual 'token' field is a one-off override for the actual import step only - Script-Server does not allow a masked/secure field to drive a dropdown, so it can't populate Repo live; use Manual Repo below in that case.",
   "script_path": "import_from_gitea.py",
   "working_directory": "/app/scripts",
   "preload_script": {
@@ -31,6 +31,27 @@
       }
     },
     {
+      "name": "which",
+      "label": "Which repos",
+      "param": "--which",
+      "type": "list",
+      "values": [
+        "one",
+        "installed",
+        "all"
+      ],
+      "values_ui_mapping": {
+        "one": "One repo",
+        "installed": "Update all installed",
+        "all": "Install all"
+      },
+      "default": "one",
+      "ui": {
+        "style": "buttons"
+      },
+      "hint": "Update all installed: every repo imported before, each from its own branch. Install all: every repo the token can see that has a runners/ folder."
+    },
+    {
       "name": "repo",
       "param": "--repo",
       "type": "list",
@@ -38,18 +59,27 @@
       "values": {
         "script": "/app/scripts/shared/gitea_client.py dropdown-repos '${token_key}'",
         "shell": true
+      },
+      "visible_if": {
+        "which": "one"
       }
     },
     {
       "name": "manual_repo",
       "param": "--manual_repo",
-      "description": "Fallback when Repo above can't list live (e.g. a public repo with no token) - format owner/repo, e.g. someuser/somerepo. Ignored if Repo has a real selection."
+      "description": "Fallback when Repo above can't list live (e.g. a public repo with no token) - format owner/repo, e.g. someuser/somerepo. Ignored if Repo has a real selection.",
+      "visible_if": {
+        "which": "one"
+      }
     },
     {
       "name": "branch",
       "param": "--branch",
       "description": "Branch to import from",
-      "default": "main"
+      "default": "main",
+      "visible_if": {
+        "which": "one"
+      }
     },
     {
       "name": "apply",

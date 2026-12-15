@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.34.0
-Last updated: 2026-12-14
+Version: 2.35.0
+Last updated: 2026-12-15
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -1084,6 +1084,29 @@ in order of preference for most cases:
       (`"finnhub | API_KEY"` from Secrets Manager's Entry dropdown) and to
       set its value; never crash on it or carry on silently.
 
+   **Say how to test it (Script Server 3.5.0+).** Pass a `test` spec with
+   the request, so Secrets Viewer's **Test** button (one per product) and
+   **Test a Secret** can try the key with no code of their own. One
+   read-only GET, the sample URL with `{KEY}` placeholders for the same
+   product's keys (filled in at test time, URL-encoded in a query string):
+
+   ```python
+   get_secret('sonarr', 'API_KEY', 'used by Media Scan',
+              test={'url': '{URL}/api/v3/system/status',
+                    'headers': {'X-Api-Key': '{API_KEY}'},
+                    'expect': 'version'})        # optional: text the reply must contain
+   ```
+
+   Lua/bash: `secrets_store.py get sonarr API_KEY "used by Media Scan"
+   --test-url '{URL}/api/v3/system/status' --test-header 'X-Api-Key:
+   {API_KEY}' [--test-expect version]`. A 2xx answer is OK; 401/403 means
+   the key was refused. Pick an endpoint that only reads (a status, a
+   "who am I", a one-item list) and never costs money. Never put a real
+   value in a spec: only `{KEY}` placeholders. Until every key in the spec
+   is set, the button says which one is still missing. A spec is optional,
+   but a product without one (and without a built-in check) can't be
+   tested.
+
    **Never invent a parallel secrets mechanism** (a local `.env` file, a
    custom `secrets.py` helper, etc.) — this has already happened once
    (a `paperless_metrics_dashboard.py` script arrived with its own
@@ -1897,10 +1920,58 @@ Lua/bash: `python3 /app/scripts/shared/notify_send.py --title 'Tariff Watch'
 - To see a result per service (Prowl's API calls left, a Pushover
   emergency receipt), use `send_detailed()`, which returns
   `(sent, failed)` lists.
+- **Email is a third service (3.5.0+):** `service='email'`, or found
+  automatically after Pushover and Prowl when `smtp | HOST`, `USERNAME`,
+  `PASSWORD` and `TO` are set. `email={'to': 'someone@example.com'}`
+  overrides the recipient. The message arrives as a small formatted email.
 - **Try it first in Script Server › Tools › Send Notification**: it has
   every option on its form, and its banner shows which service is set up
   and your Pushover devices.
 - Standard library only: nothing to install.
+
+### Sending a report by email (3.5.0+)
+
+For a polished report rather than an alert, use
+`scripts/shared/email_send.py` (a platform file, standard library only).
+It uses the same `smtp` secrets: port 587 with STARTTLS, or 465 for SSL
+(`HOST` may be `smtp.example.com:465`).
+
+```python
+from email_send import send_email, report_html, EmailError
+
+body = '<h2>This month</h2><table><tr><th>Account</th><th>Balance</th></tr>...</table>'
+try:
+    send_email('Finance: December report',
+               text='December report attached.',      # the plain-text part
+               html=report_html('December report', body, intro='Balances on 31 December.'),
+               attachments=['/app/data/finance/december.pdf'],
+               purpose='used by Monthly Report')
+except EmailError as e:
+    print(f'WARN report not sent: {e}', flush=True)
+```
+
+- `report_html(title, body, intro='', footer='')` wraps your HTML in an
+  email-safe layout: inline styles only (email apps drop `<style>` and
+  CSS classes), tables, `th`, `td` and `h2` styled for you. Keep `body`
+  simple HTML: no scripts, no external CSS, images as attachments.
+- Attachments up to 20 MB in all. Missing secrets are registered as `not
+  set yet` placeholders with your `purpose`, like `notify_send`.
+- Lua/bash: `python3 /app/scripts/shared/email_send.py --subject '...'
+  --report-title '...' --html-file report.html --attach file.pdf --purpose
+  '...'`.
+- **The user can also email any run's output** with Script Server › Tools
+  › Send Email ("The last output of a script"): an `html_iframe` page is
+  sent as it looks, and terminal output as text. So a report script
+  doesn't need its own email option unless it should send on a schedule.
+
+### Alerts when a scheduled run fails (3.5.0+)
+
+Schedules have an **If a run fails** setting that sends a notification
+(Pushover, Prowl, email or all) when a run ends with a non-zero exit
+code. So: **exit non-zero when the run failed**, and 0 when it did its
+job, even if what it found is bad news (a service down, a price high):
+report that in the output, or alert on it yourself with `notify_send`,
+so the user doesn't get two alerts for one event.
 
 -----
 
@@ -1932,6 +2003,19 @@ payload = {'model': 'glm-ocr', 'prompt': 'Text Recognition:', 'images': [page_pn
   models for OCR), and send the `think` option only to models that list
   `thinking`. Reported from ss_ollama_llm_experience against Ollama
   0.34.2; not reproduced here (no Ollama in this sandbox).
+
+**Consider Ollama where it earns its keep (optional).** If the NAS has
+Ollama set up (its address in the Secrets Store; check which product
+your sibling repos read it from, never guess), a script can
+use a local model for what plain code does badly: a one-paragraph
+summary at the top of a report, naming or categorising free text (a
+statement line, a document title), pulling fields out of an OCR'd page,
+or explaining an anomaly in words. Only where it adds enough value for
+the time it takes (seconds to minutes per call on a NAS) and the result
+can be checked or doesn't matter much if wrong. Keep it optional: the
+script must still do its job when Ollama isn't set up or doesn't answer,
+and it should say in the output what the model wrote. Never send it
+secrets, and don't use it for what a rule or a lookup does exactly.
 
 Store Ollama's address in the Secrets Store like any other service URL:
 `http://<NAS IP>:11434`, not a container name (see Secrets).

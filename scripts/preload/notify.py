@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Name: preload/notify.py
-# Version: 1.2.0
+# Version: 1.3.0
 # Description: preload_script for conf/runners/notify.json - checks which notification
 #              services have their credentials in the Secrets Store before the form loads, per
 #              the "every script owns preparing for its own secret" pattern (CLAUDE.md/
 #              SCRIPTING.md's Secrets Store section; reference: preload/import_from_gitea.py).
-#              Pushover and Prowl are alternatives, so this only shows the red
+#              Pushover, Prowl and email are alternatives, so this only shows the red
 #              missing_secret_banner_html() warnings when NEITHER is fully configured - with at
 #              least one ready, it confirms which, and names the other's entries to pick
 #              in Secrets Manager rather than warning about a service you may never use. Either way every
@@ -32,6 +32,8 @@ SERVICES = {
     'Pushover': [('pushover', 'TOKEN', 'Send Notification via Pushover'),
                  ('pushover', 'USER_KEY', 'Send Notification via Pushover')],
     'Prowl': [('prowl', 'TOKEN', 'Send Notification via Prowl')],
+    'email': [('smtp', key, 'Send Notification and Send Email by email')
+              for key in ('HOST', 'USERNAME', 'PASSWORD', 'TO')],
 }
 
 STYLE = """

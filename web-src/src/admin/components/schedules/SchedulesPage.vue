@@ -41,6 +41,9 @@
               <span :class="'status-' + schedule.status" class="schedule-status">{{ statusText(schedule) }}</span>
               Ran {{ schedule.schedule.executionsCount || 0 }} time{{ schedule.schedule.executionsCount === 1 ? '' : 's' }}
               · by {{ schedule.user }}
+              <template v-if="schedule.alertOnFailure">
+                · <i class="material-icons schedule-alert-icon" title="Sends an alert if a run fails">notifications_active</i>
+                {{ alertText(schedule.alertOnFailure) }}</template>
               <template v-if="valuesSummary(schedule)"> · {{ valuesSummary(schedule) }}</template>
             </span>
           </div>
@@ -72,6 +75,7 @@
 </template>
 
 <script>
+import {failureAlertText} from '@/common/utils/failureAlert';
 import {axiosInstance} from '@/common/utils/axios_utils';
 import ScheduleEditor from './ScheduleEditor';
 import {describeEnd, describeRelative, describeRepeat, formatDateTime} from './scheduleText';
@@ -113,6 +117,10 @@ export default {
 
     relative(iso) {
       return describeRelative(iso, this.now);
+    },
+
+    alertText(value) {
+      return failureAlertText(value).replace(/^Alert /, 'alerts ').replace('alerts me', 'alerts');
     },
 
     statusText(schedule) {
@@ -321,6 +329,12 @@ export default {
   color: var(--font-color-medium);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.schedule-alert-icon {
+  font-size: 15px;
+  vertical-align: text-bottom;
+  color: var(--primary-color);
 }
 
 .schedule-status {

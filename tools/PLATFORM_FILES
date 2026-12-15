@@ -31,8 +31,11 @@ scripts/preload/import_from_gitea.py
 # Unused since MOTD 3.0.0 (its own banner), kept for an edited older motd.json that points here.
 scripts/preload/motd.py
 scripts/preload/notify.py
+scripts/preload/send_email.py
 
+scripts/shared/backup_files.py
 scripts/shared/ensure_binary.lua
+scripts/shared/email_send.py
 scripts/shared/ensure_module.lua
 scripts/shared/gitea_client.py
 scripts/shared/list_mounts.sh

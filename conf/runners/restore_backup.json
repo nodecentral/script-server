@@ -1,0 +1,95 @@
+{
+  "_version": "1.0.0",
+  "name": "Restore a Backup",
+  "category": "Script Server",
+  "group": "Tools · Storage",
+  "summary": "Check a backup, or put it back.",
+  "description": "Check reads a backup made by Backup without changing anything: its checksum, that it opens (with \"backup | PASSWORD\" if it is encrypted) and what it holds. Restore first backs up what is there now, so it can be undone, then writes the chosen folders' files from the backup over the current ones. Files not in the backup are left alone. If conf/conf.json changed, restart the container afterwards.",
+  "script_path": "restore_backup.py",
+  "working_directory": "/app/scripts",
+  "output_format": "terminal",
+  "requires_terminal": false,
+  "preload_script": {
+    "script": "python3 /app/scripts/preload/backup.py --restore",
+    "output_format": "html"
+  },
+  "parameters": [
+    {
+      "name": "backup",
+      "label": "Backup",
+      "param": "--backup",
+      "type": "list",
+      "required": true,
+      "values": {
+        "script": "python3 /app/scripts/shared/backup_files.py list",
+        "shell": false
+      },
+      "hint": "Newest first.",
+      "default": {
+        "script": "python3 /app/scripts/shared/backup_files.py default"
+      }
+    },
+    {
+      "name": "action",
+      "label": "Action",
+      "param": "--action",
+      "type": "list",
+      "values": [
+        "check",
+        "restore"
+      ],
+      "values_ui_mapping": {
+        "check": "Check it (read-only)",
+        "restore": "Restore it"
+      },
+      "default": "check",
+      "ui": {
+        "style": "buttons"
+      }
+    },
+    {
+      "name": "folders",
+      "label": "Folders to restore",
+      "param": "--folders",
+      "type": "multiselect",
+      "multiselect_argument_type": "single_argument",
+      "separator": ",",
+      "values": [
+        "conf",
+        "scripts",
+        "data"
+      ],
+      "values_ui_mapping": {
+        "conf": "conf (runners, schedules, settings)",
+        "scripts": "scripts",
+        "data": "data (secrets, saved state)"
+      },
+      "default": [
+        "conf",
+        "scripts"
+      ],
+      "visible_if": {
+        "action": "restore"
+      }
+    },
+    {
+      "name": "confirm",
+      "label": "Yes, restore",
+      "param": "--confirm",
+      "type": "list",
+      "values": [
+        "false",
+        "true"
+      ],
+      "values_ui_mapping": {
+        "false": "No, just show what it would do",
+        "true": "Yes, write these folders back"
+      },
+      "default": "false",
+      "visible_if": {
+        "action": "restore"
+      },
+      "hint": "A backup of what is there now is made first."
+    }
+  ]
+}

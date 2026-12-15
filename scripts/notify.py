@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Name: notify.py
-# Version: 1.7.0
-# Description: Send Notification - sends (or tests) a push notification via Pushover, Prowl or
-#              both, with each provider's own options: priority and a link for both; sound,
+# Version: 1.8.0
+# Description: Send Notification - sends (or tests) a notification via Pushover, Prowl, email
+#              or all of them, with each provider's own options: priority and a link for both; sound,
 #              device, link title, formatting and auto-delete time for Pushover; sender name
 #              for Prowl. The preload banner (preload/notify.py) shows which services are set
 #              up and your Pushover devices. Prints what each service said, e.g. Prowl's API
@@ -43,7 +43,7 @@ def env(name, default=''):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description='Send a push notification via Pushover or Prowl.')
+    parser = argparse.ArgumentParser(description='Send a notification via Pushover, Prowl or email.')
     parser.add_argument('--service', default=env('service', 'auto'),
                         help='auto (first set up), pushover, prowl or all')
     parser.add_argument('--title', default=env('title', 'Script-Server'))
@@ -56,6 +56,7 @@ def parse_args():
     parser.add_argument('--format', default=env('pushover_format'))
     parser.add_argument('--ttl', default=env('pushover_ttl'))
     parser.add_argument('--application', default=env('prowl_application'))
+    parser.add_argument('--to', default=env('email_to'), help='email recipients (default smtp.TO)')
     parser.add_argument('--token', default=env('token'),
                         help='override the stored Pushover app token / Prowl API key for this run')
     parser.add_argument('--user-key', default=env('user_key'),
@@ -72,6 +73,7 @@ def main():
     pushover_options = {'url_title': args.url_title, 'sound': args.sound, 'device': args.device,
                         'format': args.format, 'ttl': args.ttl}
     prowl_options = {'application': args.application}
+    email_options = {'to': args.to}
     log_debug(f'service={args.service} priority={args.priority} pushover={pushover_options} '
               f'prowl={prowl_options}')
 
@@ -95,7 +97,8 @@ def main():
         else:
             sent, failed = send_detailed(args.title, args.message, args.priority, args.url,
                                          args.service, 'used by Send Notification',
-                                         pushover=pushover_options, prowl=prowl_options)
+                                         pushover=pushover_options, prowl=prowl_options,
+                                         email=email_options)
     except NotifyError as e:
         print(f'{ERR}ERROR{RESET} Not sent: {e}', file=sys.stderr, flush=True)
         sys.exit(1)

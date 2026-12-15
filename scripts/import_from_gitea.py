@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: import_from_gitea.py
-# Version: 5.3.0
+# Version: 5.4.0
 # Description: Clones a Gitea repo (expected to have its own top-level
 #              scripts/ and runners/ folders) and mirrors scripts/ into
 #              /app/scripts and runners/ into /app/conf/runners: existing
@@ -48,6 +48,11 @@
 #              e.g. scripts/shared/secrets_store.py, ensure_binary.lua) are never
 #              overwritten or deleted by an import - a repo still carrying a copy
 #              gets a PLATFORM row telling it to delete that copy.
+#              5.4.0: --which installed re-imports every repo imported before (each
+#              with its own branch and token), --which all imports every repo the
+#              token can see that has a runners/ folder (new ones from their default
+#              branch). One repo failing doesn't stop the others; the last line sums
+#              them all up.
 
 import argparse
 import filecmp
@@ -78,7 +83,9 @@ except ImportError:
             return ''
         return parsed.strftime('%d %b %Y %H:%M')
 
-STATE_PATH = '/app/data/gitea_import_state.json'
+# SCRIPT_SERVER_APP_ROOT moves /app, for tests
+APP = os.environ.get('SCRIPT_SERVER_APP_ROOT', '/app')
+STATE_PATH = os.path.join(APP, 'data', 'gitea_import_state.json')
 
 DEBUG = os.environ.get('DEBUG', 'false') == 'true'
 
@@ -127,7 +134,7 @@ SUMMARY_LABELS = {'OLDER': 'older', 'PLATFORM': 'skipped (Script-Server platform
                   'KEPT': 'kept (another repo ships it)', 'SAME': 'unchanged'}
 
 # The image's list of files it owns and refreshes on every start (see tools/PLATFORM_FILES).
-PLATFORM_MANIFEST = '/app/defaults/PLATFORM_FILES'
+PLATFORM_MANIFEST = os.path.join(APP, 'defaults', 'PLATFORM_FILES')
 
 
 def platform_files(category):
@@ -276,6 +283,10 @@ def files_of_other_sources(state, source_key, category):
     return result
 
 
+class ImportFailed(Exception):
+    """One repo's import can't go on; the message says why."""
+
+
 def head_commit(clone_dir):
     """(short sha, ISO commit time, subject) of the cloned branch's head."""
     result = subprocess.run(['git', '-C', clone_dir, 'log', '-1', '--format=%h%x09%cI%x09%s'],
@@ -301,16 +312,14 @@ def clone_repo(gitea_url, owner, repo, branch, token, clone_dir):
     log_debug(f'git clone stdout={result.stdout!r} stderr={result.stderr!r}')
 
     if result.returncode != 0:
-        print(result.stderr, file=sys.stderr)
+        print(result.stderr.replace(token, '***') if token else result.stderr, file=sys.stderr)
         if 'could not read Username' in result.stderr or 'Authentication failed' in result.stderr:
-            print('This repo needs a Gitea access token - pick "gitea | TOKEN" from Secrets '
-                  'Manager\'s Entry dropdown and set it, or fill in the manual "token" field directly '
-                  '(Gitea > Settings > Applications > Generate New Token, needs read '
-                  'access to the repo).', file=sys.stderr)
-        else:
-            print('Clone failed - check the URL, branch, credentials, and that this Gitea '
-                  'instance is reachable from the container.', file=sys.stderr)
-        sys.exit(1)
+            raise ImportFailed('This repo needs a Gitea access token - pick "gitea | TOKEN" from Secrets '
+                               'Manager\'s Entry dropdown and set it, or fill in the manual "token" field '
+                               'directly (Gitea > Settings > Applications > Generate New Token, needs read '
+                               'access to the repo).')
+        raise ImportFailed('Clone failed - check the URL, branch, credentials, and that this Gitea '
+                           'instance is reachable from the container.')
 
 
 def resolve_owner_repo(repo_selection, manual_repo):
@@ -346,7 +355,7 @@ def resolve_owner_repo(repo_selection, manual_repo):
 def fix_permissions():
     fixed_any = False
     failed = False
-    for dirpath, _dirnames, filenames in os.walk('/app/scripts'):
+    for dirpath, _dirnames, filenames in os.walk(os.path.join(APP, 'scripts')):
         for name in filenames:
             if name.endswith(('.sh', '.py', '.lua')):
                 path = os.path.join(dirpath, name)
@@ -363,24 +372,23 @@ def fix_permissions():
     return fixed_any
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--which', default=os.environ.get('PARAM_WHICH', 'one') or 'one',
+                        choices=['one', 'installed', 'all'],
+                        help='one: --repo/--manual_repo; installed: every repo imported before; '
+                             'all: every repo the token can see that has a runners/ folder')
     parser.add_argument('--repo', default=os.environ.get('PARAM_REPO', ''))
     parser.add_argument('--manual_repo', default=os.environ.get('PARAM_MANUAL_REPO', ''))
     parser.add_argument('--branch', default=os.environ.get('PARAM_BRANCH', 'main'))
     parser.add_argument('--token-key', default=os.environ.get('PARAM_TOKEN_KEY', ''))
     parser.add_argument('--apply', action='store_true', default=os.environ.get('PARAM_APPLY') == 'true')
-    args = parser.parse_args()
+    return parser.parse_args()
 
-    explicit_token = os.environ.get('GITEA_TOKEN', '')
-    owner, repo = resolve_owner_repo(args.repo, args.manual_repo)
 
-    try:
-        gitea_url = resolve_gitea_url()
-    except GiteaApiError as e:
-        print(str(e), file=sys.stderr)
-        sys.exit(1)
-
+def import_repo(gitea_url, owner, repo, branch, token_key, explicit_token, apply_changes,
+                require_runners=False):
+    """Imports (or dry-runs) one repo. Returns the SUMMARY text; raises ImportFailed."""
     source_key = f'{gitea_url}|{owner}|{repo}'
     state = load_state()
     previous = state.get(source_key, {'scripts': [], 'runners': []})
@@ -388,7 +396,6 @@ def main():
     # A repeat import (the one-tap update button) asks for the "auto" token: reuse the stored
     # token this source was imported with last time, if it's still stored, rather than failing
     # when several tokens exist.
-    token_key = args.token_key
     stored_keys = {key for key, _ in list_gitea_tokens()}
     if (not explicit_token) and (not token_key or token_key == AUTO_SENTINEL) \
             and previous.get('token_key') in stored_keys:
@@ -397,22 +404,17 @@ def main():
     try:
         token, token_source = resolve_gitea_token(explicit_token, token_key)
     except GiteaApiError as e:
-        print(str(e), file=sys.stderr)
-        sys.exit(1)
+        raise ImportFailed(str(e))
 
-    log_debug(f'url={gitea_url} owner={owner} repo={repo} branch={args.branch} apply={args.apply}')
+    log_debug(f'url={gitea_url} owner={owner} repo={repo} branch={branch} apply={apply_changes}')
     print(f'Gitea token: {token_source}')
 
-    if args.apply:
-        print('Mode: APPLY (files will be written/removed)')
-    else:
-        print('Mode: DRY RUN (no files will be written - pass --apply to actually import)')
-    print()
-
     with tempfile.TemporaryDirectory() as clone_dir:
-        clone_repo(gitea_url, owner, repo, args.branch, token, clone_dir)
+        clone_repo(gitea_url, owner, repo, branch, token, clone_dir)
+        if require_runners and not os.path.isdir(os.path.join(clone_dir, 'runners')):
+            return None
         commit, commit_iso, subject = head_commit(clone_dir)
-        print(f'Gitea:     {owner}/{repo} @ {args.branch}, commit {commit} ({format_time(commit_iso)}) '
+        print(f'Gitea:     {owner}/{repo} @ {branch}, commit {commit} ({format_time(commit_iso)}) '
               f'"{subject}"')
         if previous.get('commit'):
             same = ' - same commit, nothing new in Gitea' if previous['commit'] == commit else ''
@@ -421,11 +423,11 @@ def main():
         print()
 
         scripts_files, script_counts = sync_category(
-            clone_dir, 'scripts', '/app/scripts', 'scripts/',
-            args.apply, previous.get('scripts', []), files_of_other_sources(state, source_key, 'scripts'))
+            clone_dir, 'scripts', os.path.join(APP, 'scripts'), 'scripts/',
+            apply_changes, previous.get('scripts', []), files_of_other_sources(state, source_key, 'scripts'))
         runners_files, runner_counts = sync_category(
-            clone_dir, 'runners', '/app/conf/runners', 'runners/',
-            args.apply, previous.get('runners', []), files_of_other_sources(state, source_key, 'runners'))
+            clone_dir, 'runners', os.path.join(APP, 'conf', 'runners'), 'runners/',
+            apply_changes, previous.get('runners', []), files_of_other_sources(state, source_key, 'runners'))
 
     totals = {}
     for counts in (script_counts, runner_counts):
@@ -433,18 +435,15 @@ def main():
             totals[status] = totals.get(status, 0) + count
     summary = ', '.join(f'{totals[status]} {SUMMARY_LABELS[status]}' for status in STATUS_ORDER if totals.get(status))
 
-    if args.apply:
-        print('Fixing execute permissions on imported scripts...')
-        fix_permissions()
-        print()
-
+    if apply_changes:
+        state = load_state()   # another repo of an "all" run may have saved since
         state[source_key] = {
             'scripts': scripts_files,
             'runners': runners_files,
             'url': gitea_url,
             'owner': owner,
             'repo': repo,
-            'branch': args.branch,
+            'branch': branch,
             'commit': commit,
             'commit_time': commit_iso,
             'imported_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
@@ -454,21 +453,136 @@ def main():
             # Exactly what to send to re-run this import (the script header's update button)
             'update_parameters': {
                 'manual_repo': f'{owner}/{repo}',
-                'branch': args.branch,
+                'branch': branch,
                 'token_key': AUTO_SENTINEL,
                 'apply': True,
             },
         }
         save_state(state)
 
+    return f'{owner}/{repo} @ {commit} ({format_time(commit_iso)}): {summary or "no files"}'
+
+
+def installed_sources(gitea_url):
+    """[(owner, repo, branch, token_key)] for every repo imported before from this Gitea."""
+    sources = []
+    for source in load_state().values():
+        if not isinstance(source, dict) or not source.get('repo'):
+            continue
+        if (source.get('url') or '').rstrip('/') != gitea_url.rstrip('/'):
+            continue
+        sources.append((source.get('owner'), source['repo'], source.get('branch') or 'main',
+                        source.get('token_key') or AUTO_SENTINEL))
+    return sorted(sources)
+
+
+def all_sources(gitea_url, token_key, explicit_token):
+    """[(owner, repo, branch, token_key)] for every repo the token can see: repos imported
+    before keep their branch; new ones use Gitea's default branch."""
+    try:
+        token, _source = resolve_gitea_token(explicit_token, token_key)
+        from gitea_client import list_user_repo_details
+        repos = list_user_repo_details(gitea_url, token)
+    except GiteaApiError as e:
+        raise ImportFailed(str(e))
+    known = {(o, r): (b, k) for o, r, b, k in installed_sources(gitea_url)}
+    sources = []
+    for details in repos:
+        owner, _sep, repo = details['full_name'].partition('/')
+        branch, key = known.get((owner, repo), (details.get('default_branch') or 'main', token_key))
+        sources.append((owner, repo, branch, key))
+    return sorted(sources)
+
+
+def main():
+    args = parse_args()
+    explicit_token = os.environ.get('GITEA_TOKEN', '')
+
+    try:
+        gitea_url = resolve_gitea_url()
+    except GiteaApiError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+
+    if args.apply:
+        print('Mode: APPLY (files will be written/removed)')
+    else:
+        print('Mode: DRY RUN (no files will be written - pass --apply to actually import)')
+    print()
+
+    if args.which == 'one':
+        owner, repo = resolve_owner_repo(args.repo, args.manual_repo)
+        try:
+            summary = import_repo(gitea_url, owner, repo, args.branch, args.token_key,
+                                  explicit_token, args.apply)
+        except ImportFailed as e:
+            print(str(e), file=sys.stderr)
+            sys.exit(1)
+        finish(args.apply)
+        # Last line, read by the update button for its confirmation message
+        print(f'SUMMARY: {summary}' + ('' if args.apply else ' (dry run)'))
+        return
+
+    try:
+        if args.which == 'installed':
+            sources = installed_sources(gitea_url)
+            if not sources:
+                print('Nothing has been imported from this Gitea yet - choose "Install all" or one repo.',
+                      file=sys.stderr)
+                sys.exit(1)
+            print(f'Updating the {len(sources)} repo(s) imported before: '
+                  + ', '.join(f'{o}/{r}' for o, r, _b, _k in sources))
+        else:
+            sources = all_sources(gitea_url, args.token_key, explicit_token)
+            print(f'The token can see {len(sources)} repo(s); importing those with a runners/ folder.')
+    except ImportFailed as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+
+    done, skipped, failed = [], [], []
+    for owner, repo, branch, token_key in sources:
+        print()
+        print('=' * 72)
+        print(f'{owner}/{repo} ({branch})', flush=True)
+        print('=' * 72)
+        try:
+            summary = import_repo(gitea_url, owner, repo, branch, token_key, explicit_token,
+                                  args.apply, require_runners=args.which == 'all')
+        except ImportFailed as e:
+            print(f'FAILED: {e}', flush=True)
+            failed.append(f'{owner}/{repo}')
+            continue
+        if summary is None:
+            print('Skipped: no runners/ folder, so nothing for Script Server.', flush=True)
+            skipped.append(f'{owner}/{repo}')
+            continue
+        print(f'Result: {summary}', flush=True)
+        done.append(summary)
+
+    print()
+    if done or not args.apply:
+        finish(args.apply)
+    for line in done:
+        print(f'  {line}')
+    parts = [f'{len(done)} repo(s) {"imported" if args.apply else "checked"}']
+    if skipped:
+        parts.append(f'{len(skipped)} skipped (no runners/ folder)')
+    if failed:
+        parts.append(f'{len(failed)} failed: ' + ', '.join(failed))
+    print('SUMMARY: ' + ', '.join(parts) + ('' if args.apply else ' (dry run)'))
+    if failed:
+        sys.exit(1)
+
+
+def finish(applied):
+    if applied:
+        print('Fixing execute permissions on imported scripts...')
+        fix_permissions()
+        print()
         print('Done. Refresh the browser to see new/updated/removed scripts - Script-Server')
         print('rereads conf/runners on each page load, no restart needed.')
     else:
         print('Dry run complete - re-run with --apply to actually sync these files.')
-
-    # Last line, read by the update button for its confirmation message
-    print(f'SUMMARY: {owner}/{repo} @ {commit} ({format_time(commit_iso)}): {summary or "no files"}'
-          + ('' if args.apply else ' (dry run)'))
 
 
 if __name__ == '__main__':

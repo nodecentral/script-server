@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: script_server_overview.py
-# Version: 1.0.0
+# Version: 1.1.0
 # Description: Script Server Overview - the first entry of the Script Server category. What is
 #              set up and what isn't (one tile per area, each step Done / Next / Needs
 #              attention / Not possible yet / Later, every gap linked to what fixes it), what to
@@ -37,11 +37,13 @@ GROUPS = [
                    'They change nothing and print what they received.',
      ['Form Demo: Backup', 'Form Demo: Field Types', 'Form Demo: Rules']),
     ('Tools · Dependencies', 'What is installed for scripts to use.', ['View Capabilities']),
-    ('Tools · Notifications', 'Alerts to your phone.', ['Send Notification']),
+    ('Tools · Notifications', 'Alerts to your phone, and emailed reports.', ['Send Notification', 'Send Email']),
     ('Tools · Scripts', 'The runners themselves: their files and their Lua.', ['MOTD', 'Lua Version Check']),
     ('Tools · Secrets', 'The keys and addresses scripts use.',
      ['Secrets Viewer', 'Secret Ingredients Check', 'Test a Secret']),
-    ('Tools · Storage', 'The NAS folders, free space and backups.', ['Disk Usage', 'Backup']),
+    ('Tools · Storage', 'The NAS folders, free space and backups.', ['Disk Usage', 'Find Duplicates', 'Backup', 'Restore a Backup']),
+    ('Tools · Services', 'The services scripts talk to: do they answer, certificates, the public IP.',
+     ['Service Health']),
 ]
 
 WHEN = [
@@ -51,12 +53,19 @@ WHEN = [
     ('New scripts were pushed to Gitea', 'Settings › Import from Gitea (or the cloud button on the script)',
      status.settings_link('Import from Gitea')),
     ('Before changing anything big', 'Backup', status.runner_link('Backup')),
+    ('The disk is filling up', 'Disk Usage (20 biggest folders), then Find Duplicates',
+     status.runner_link('Disk Usage')),
+    ('A script can\'t reach a service', 'Service Health', status.runner_link('Service Health')),
+    ('Something got lost or broken by a change', 'Restore a Backup', status.runner_link('Restore a Backup')),
     ('A script fails with "not found" or "permission denied"', 'MOTD, then Disk Usage',
      status.runner_link('MOTD')),
     ('A script needs a program or package', 'View Capabilities, then Settings › Install Package',
      status.runner_link('View Capabilities')),
     ('Something should run on its own', 'Schedule it from its page; change it in Settings › Schedules',
      status.admin_link('schedules')),
+    ('A scheduled run should tell you when it fails', 'Settings › Schedules: "If a run fails"',
+     status.admin_link('schedules')),
+    ('Someone else should see a script\'s result', 'Send Email: a script\'s last output', status.runner_link('Send Email')),
 ]
 
 GLOSSARY = [

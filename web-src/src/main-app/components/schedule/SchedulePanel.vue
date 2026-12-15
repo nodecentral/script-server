@@ -73,6 +73,7 @@
             <span class="schedule-repeat_col-1">Count</span>
             <Textfield v-model="maxExecuteCount" :config="repeatPeriodField" class="inline repeat-period-field schedule-repeat_col-2" @error="checkErrors" />
           </div>
+        </div>
 
         <div v-if="repeatTimeUnit === 'weeks'" class="repeat-weeks-panel">
           <div :class="{ error: weekdaysError }" class="repeat-weekday-panel">
@@ -84,6 +85,14 @@
           </div>
           <div v-if="weekdaysError" class="weekdays-error">{{ weekdaysError }}</div>
         </div>
+      </div>
+      <div class="failure-alert-panel">
+        <label :for="'failure-alert-' + id">If a run fails</label>
+        <select :id="'failure-alert-' + id" v-model="alertOnFailure" class="browser-default failure-alert-select">
+          <option v-for="option in failureAlertOptions" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
       </div>
     </div>
     <div class="schedule-panel-buttons card-action">
@@ -112,6 +121,7 @@ import PromisableButton from "@/common/components/PromisableButton";
 import {mapActions} from "vuex";
 import '@/common/materializecss/imports/toast'
 import {clearArray, isEmptyArray, isEmptyString} from "@/common/utils/common";
+import {FAILURE_ALERT_OPTIONS} from "@/common/utils/failureAlert";
 
 export default {
   name: 'SchedulePanel',
@@ -150,6 +160,9 @@ export default {
         {'day': 'Saturday', active: currentDay === 6},
         {'day': 'Sunday', active: currentDay === 0}
       ],
+
+      alertOnFailure: '',
+      failureAlertOptions: FAILURE_ALERT_OPTIONS,
 
       repeatPeriodField,
       repeatTimeUnitField,
@@ -202,7 +215,8 @@ export default {
         endArg: endArg,
         repeatUnit: this.repeatTimeUnit,
         repeatPeriod: this.repeatPeriod,
-        weekDays: weekDays
+        weekDays: weekDays,
+        alertOnFailure: this.alertOnFailure
       };
     },
 
@@ -257,6 +271,22 @@ export default {
 </script>
 
 <style scoped>
+
+.failure-alert-panel {
+  margin-top: 16px;
+}
+
+.failure-alert-panel label {
+  display: block;
+  font-size: 14px;
+  color: var(--font-color-medium);
+}
+
+.failure-alert-select {
+  max-width: 320px;
+  background: var(--background-color);
+  color: var(--font-color-main);
+}
 
 .schedule-panel {
   font-size: 16px;

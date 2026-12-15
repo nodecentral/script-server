@@ -4,6 +4,37 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.5.0 — 2026-12-15
+
+- **Hear when a scheduled run fails.** A schedule now has an "If a run fails" setting: pick
+  Pushover, Prowl, email or all, and you're sent the script's name and how it failed. The
+  Schedules page shows which schedules alert, and the Overview suggests turning it on.
+- **Email.** Notifications can now go by email too (set `smtp` in Secrets Manager). The new
+  **Send Email** sends a message, or the last output of any script: a report page arrives as it
+  looks on screen. Scripts can send their own formatted reports with attachments.
+- **The last run, one tap away.** Next to the Gitea cloud at the top of a script there's a new
+  icon that opens its last run's output in History. It turns red when that run failed.
+- **Import from Gitea: all at once.** Choose *Update all installed* to refresh every repo you
+  already imported, or *Install all* for every repo the token can see. One repo failing doesn't
+  stop the rest, and the summary lists what happened to each.
+- **Secrets Manager is easier.** It opens on the secrets that still need a value, with a switch
+  for those already set, all, or a new entry, and only shows the fields your choice needs.
+  Secrets Viewer, above the form, has a **Test** button for each product, which tries the key
+  and shows the answer right there. Scripts can now say how their key should be tested.
+- **Encrypted backups, and Restore.** With `backup | PASSWORD` set, backups are encrypted (🔒),
+  and every backup gets a checksum so a damaged one is caught. The new **Restore a Backup**
+  checks a backup or puts chosen folders back, after first saving a backup of how things are
+  now.
+- **Service Health.** Checks every service address stored in the Secrets Store still answers,
+  how long certificates have left, and the NAS's public IP. Schedule it hourly with alerts: you
+  hear only when something changes. The Overview has a new Services tile.
+- **Find Duplicates.** Lists files with the same content and the space they waste. It can move
+  the extra copies aside, after showing you the list first, and undo that. It never deletes.
+- **Disk Usage** can now list the 20 biggest folders instead of a tree.
+- Updated scripting guide (SCRIPTING.md 2.35.0): sending reports by email, failing a run only
+  when it really failed, how a script says to test its secret, and an optional note on using
+  Ollama where it's worth it.
+
 ## 3.4.0 — 2026-12-14
 
 - **Script Server Overview.** The Script Server category now starts with an overview page that

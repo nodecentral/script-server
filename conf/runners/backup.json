@@ -1,9 +1,9 @@
 {
-  "_version": "1.3.0",
+  "_version": "1.4.0",
   "name": "Backup",
   "category": "Script Server",
   "group": "Tools · Storage",
-  "description": "Backs up conf/ and scripts/ (and optionally data/) into a downloadable tarball under /app/data/backups. The banner shows the backups already kept and how old the last one is.",
+  "description": "Backs up conf/ and scripts/ (and optionally data/) into a downloadable file under /app/data/backups. Encrypted when \"backup | PASSWORD\" is set in Secrets Manager, with a checksum to check it later. The banner shows the backups already kept, how old the last one is and whether the newest is intact. Restore a Backup puts one back.",
   "script_path": "backup.sh",
   "working_directory": "/app/scripts",
   "output_files": [
@@ -13,13 +13,38 @@
     "script": "python3 /app/scripts/preload/backup.py",
     "output_format": "html"
   },
+  "scheduling": {
+    "enabled": true
+  },
   "parameters": [
     {
       "name": "include_data",
+      "label": "Include data",
       "param": "--include-data",
       "no_value": true,
       "default": false,
-      "description": "Also include /app/data (can be large - downloaded images, scan results, etc.)"
+      "description": "Also include /app/data: secrets, saved state, downloads (can be large)."
+    },
+    {
+      "name": "encrypt",
+      "label": "Encrypt",
+      "param": "--encrypt",
+      "type": "list",
+      "values": [
+        "auto",
+        "yes",
+        "no"
+      ],
+      "values_ui_mapping": {
+        "auto": "When a password is set",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "default": "auto",
+      "ui": {
+        "style": "buttons"
+      },
+      "hint": "The password is \"backup | PASSWORD\" in Secrets Manager. Keep a copy of it: without it the backup can't be opened."
     }
   ]
 }

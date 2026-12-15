@@ -7,6 +7,7 @@
             @click="openGuide(null)">
       <i class="material-icons">help_outline</i><span class="button-guide-text">Guide</span>
     </button>
+    <LastRunButton/>
     <GiteaUpdateButton/>
     <button class="button-history btn btn-flat"
             @click="openParameterHistory"
@@ -21,6 +22,7 @@
 <script>
 import ExecutionInstanceTabs from '@/main-app/components/scripts/ExecutionInstanceTabs';
 import GiteaUpdateButton from '@/main-app/components/scripts/GiteaUpdateButton';
+import LastRunButton from '@/main-app/components/scripts/LastRunButton';
 import ParameterHistoryModal from '@/main-app/components/scripts/ParameterHistoryModal';
 import ScriptGuidePanel from '@/main-app/components/scripts/ScriptGuidePanel';
 import {mapState} from 'vuex';
@@ -28,7 +30,7 @@ import {mapState} from 'vuex';
 export default {
   name: 'ScriptHeader',
 
-  components: {ExecutionInstanceTabs, GiteaUpdateButton, ParameterHistoryModal, ScriptGuidePanel},
+  components: {ExecutionInstanceTabs, GiteaUpdateButton, LastRunButton, ParameterHistoryModal, ScriptGuidePanel},
 
   data() {
     return {

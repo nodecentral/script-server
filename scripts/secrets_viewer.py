@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: secrets_viewer.py
-# Version: 1.9.0
+# Version: 1.10.0
 # Description: Renders the categorized secrets store (/app/data/secrets.json,
 #              managed via Secrets Manager) as a styled HTML page - product,
 #              key, description, and when it was last set. Never shows
@@ -23,6 +23,9 @@
 #              show the up-to-date store right after a change, alongside
 #              its own confirmation banner. Run standalone
 #              (./secrets_viewer.py) or from Script-Server.
+#              1.10.0: a Test button on each product that has a test (Test a Secret's own
+#              checks, or a sample URL the requesting script registered) and all its keys
+#              set. It runs Test a Secret for that product and shows the result in place.
 
 import html
 import os
@@ -30,6 +33,21 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shared'))
 from secrets_store import STORE_PATH, list_entries_metadata, list_known_placeholders  # noqa: E402
+
+TEST_RUNNER = 'Test a Secret'
+
+
+def testable_products():
+    """{product: (dropdown line for Test a Secret, keys it needs)}; {} if Test a Secret is
+    missing or older than 1.2.0."""
+    try:
+        import secret_test
+        checks = secret_test.all_checks()
+        lines = {line.split(' | ')[0]: line for line in secret_test.choices()}
+    except Exception:
+        return {}
+    return {product: (lines[product], keys) for product, (_l, _g, keys, _c) in checks.items()
+            if product in lines}
 
 # Matches web-src/src/assets/css/shared.css's :root variables (light theme
 # defaults) so this page looks like part of the app rather than a bare table.
@@ -249,9 +267,22 @@ def render_body():
     if placeholders:
         render_placeholders_group(placeholders)
 
+    testable = testable_products()
     for product in sorted(groups.keys()):
         rows = groups[product]
         print(f'<details class="group" open><summary>{html.escape(product)} ({len(rows)})</summary>')
+        if product in testable:
+            line, keys = testable[product]
+            stored = {row[0] for row in rows}
+            missing = [k for k in keys if k not in stored]
+            if missing:
+                print(f'<div class="test-row"><span class="test-note">To test it, set '
+                      f'{html.escape(", ".join(missing))} too.</span></div>')
+            else:
+                print(f'<div class="test-row"><button class="test-button" type="button" '
+                      f'data-secret="{html.escape(line)}">Test</button>'
+                      f'<span class="test-note">Tries {html.escape(product)} against its service with '
+                      'these keys.</span></div><div class="test-result"></div>')
         print('<div class="table-scroll"><table><thead><tr>'
               '<th>Key</th><th>Value</th><th>Description</th><th>Last Set</th></tr></thead><tbody>')
         for key, updated_at, length, description in rows:
@@ -269,9 +300,82 @@ def render_body():
         print('</tbody></table></div></details>')
 
 
+TEST_SCRIPT = """
+<script>
+(function () {
+  function cookie(name) {
+    var m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function request(method, url, body) {
+    var headers = {'X-Requested-With': 'XMLHttpRequest'};
+    var xsrf = cookie('_xsrf');
+    if (xsrf) { headers['X-XSRFToken'] = xsrf; }
+    return fetch(url, {method: method, body: body, headers: headers, credentials: 'same-origin'})
+      .then(function (r) {
+        if (!r.ok) { return r.text().then(function (t) { throw new Error(t || r.statusText); }); }
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) { return t; }
+        });
+      });
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function run(button) {
+    var box = button.parentNode.nextElementSibling;
+    button.disabled = true; button.textContent = 'Testing…';
+    box.style.display = 'block'; box.textContent = 'Running Test a Secret…';
+    var id = null;
+    try {
+      var form = new FormData();
+      form.append('__script_name', '%s');
+      form.append('Secret', button.getAttribute('data-secret'));
+      id = await request('POST', '/executions/start', form);
+      for (var i = 0; i < 120; i++) {
+        await sleep(1000);
+        if (await request('GET', '/executions/status/' + id) === 'finished') { break; }
+      }
+      var execution = await request('GET', '/history/execution_log/long/' + id);
+      var frame = document.createElement('iframe');
+      frame.className = 'test-frame';
+      frame.srcdoc = execution.log || '(no output)';
+      frame.onload = function () {
+        frame.style.height = (frame.contentDocument.body.scrollHeight + 16) + 'px';
+      };
+      box.textContent = '';
+      box.appendChild(frame);
+    } catch (e) {
+      box.textContent = 'Could not run the test: ' + e.message;
+    } finally {
+      if (id !== null) { request('POST', '/executions/cleanup/' + id).catch(function () {}); }
+      button.disabled = false; button.textContent = 'Test again';
+    }
+  }
+  document.querySelectorAll('.test-button').forEach(function (b) {
+    b.addEventListener('click', function () { run(b); });
+  });
+})();
+</script>
+""" % TEST_RUNNER
+
+TEST_STYLE = """
+<style>
+  .test-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px 4px; }
+  .test-button { border: none; border-radius: 4px; padding: 6px 16px; cursor: pointer;
+                 background: var(--primary-color); color: #fff; font: 500 0.85rem Roboto, Arial, sans-serif;
+                 text-transform: uppercase; letter-spacing: .5px; }
+  .test-button:disabled { opacity: .6; cursor: default; }
+  .test-note { font-size: 0.85rem; color: var(--font-color-medium); }
+  .test-result { display: none; margin: 4px 16px 8px; font-size: 0.85rem; }
+  .test-frame { width: 100%; border: none; min-height: 120px; }
+</style>
+"""
+
+
 def main():
     print(STYLE)
+    print(TEST_STYLE)
     render_body()
+    print(TEST_SCRIPT)
 
 
 if __name__ == '__main__':

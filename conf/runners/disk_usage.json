@@ -1,9 +1,9 @@
 {
-  "_version": "1.4.0",
+  "_version": "1.5.0",
   "name": "Disk Usage",
   "category": "Script Server",
   "group": "Tools · Storage",
-  "description": "The banner checks the conf/scripts/data/logs folders are connected and shows free space. Pick a folder and a depth, then Execute, for a tree of what uses the space (slow on a big folder).",
+  "description": "The banner checks the conf/scripts/data/logs folders are connected and shows free space. Pick a folder, then Execute, for a tree of what uses the space or its 20 biggest folders (slow on a big folder).",
   "script_path": "disk_usage.sh",
   "working_directory": "/app/scripts",
   "preload_script": {
@@ -23,13 +23,35 @@
       "default": "/app"
     },
     {
+      "name": "view",
+      "param": "--view",
+      "label": "Show",
+      "type": "list",
+      "values": [
+        "tree",
+        "biggest"
+      ],
+      "values_ui_mapping": {
+        "tree": "Tree",
+        "biggest": "20 biggest folders"
+      },
+      "default": "tree",
+      "ui": {
+        "style": "buttons"
+      },
+      "description": "A tree of the folder to the depth below, or the 20 biggest folders anywhere inside it."
+    },
+    {
       "name": "depth",
       "param": "--depth",
       "type": "int",
       "description": "Tree depth",
       "default": "2",
       "min": 1,
-      "max": 5
+      "max": 5,
+      "visible_if": {
+        "view": "tree"
+      }
     }
   ]
 }
