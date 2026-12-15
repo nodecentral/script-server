@@ -201,6 +201,7 @@ class ConfigModelVisibilityTest(unittest.TestCase):
                             ui={'style': 'buttons'}),
                       _text('note', placeholder='e.g. x', help_anchor='notes', visible_if={'action': 'b'})]
         config = {'summary': 'One line', 'help': 'help/x.md', 'fold_on_execute': False,
+                  'fold_when_ready': False,
                   'sections': [{'id': 'main', 'title': 'Main'}, {'id': 'adv', 'collapsed': True}]}
         model = test_utils.create_config_model('conf_x', parameters=parameters, config=config)
 
@@ -208,6 +209,7 @@ class ConfigModelVisibilityTest(unittest.TestCase):
         self.assertEqual('One line', external['summary'])
         self.assertTrue(external['hasHelp'])
         self.assertFalse(external['foldOnExecute'])
+        self.assertFalse(external['foldWhenReady'])
         self.assertEqual([{'id': 'main', 'title': 'Main', 'collapsed': False},
                           {'id': 'adv', 'title': 'adv', 'collapsed': True}], external['sections'])
 
@@ -223,6 +225,7 @@ class ConfigModelVisibilityTest(unittest.TestCase):
         self.assertIsNone(external['summary'])
         self.assertFalse(external['hasHelp'])
         self.assertTrue(external['foldOnExecute'])
+        self.assertTrue(external['foldWhenReady'])
         self.assertEqual([], external['sections'])
         self.assertIsNone(external['parameters'][0]['label'])
         self.assertIsNone(external['parameters'][0]['ui']['style'])

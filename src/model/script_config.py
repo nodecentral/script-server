@@ -305,6 +305,7 @@ class ConfigModel:
         self.summary = read_str_from_config(config, 'summary', blank_to_none=True)
         self.help = read_str_from_config(config, 'help', blank_to_none=True)
         self.fold_on_execute = read_bool_from_config('fold_on_execute', config, default=True)
+        self.fold_when_ready = read_bool_from_config('fold_when_ready', config, default=True)
         self.sections = _read_sections(config.get('sections'), self.name)
 
         if not self.script_command:

@@ -185,7 +185,7 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
             {'event': event_type,
              'data': {'clientModelId': external_model_id, 'name': 'Test script 1', 'outputFormat': 'terminal',
                       'description': None, 'schedulable': False,
-                      'summary': None, 'hasHelp': False, 'sections': [], 'foldOnExecute': True,
+                      'summary': None, 'hasHelp': False, 'sections': [], 'foldOnExecute': True, 'foldWhenReady': True,
                       'preloadCollapsed': False, 'parameters': [
                      _text1(),
                      _list1(),

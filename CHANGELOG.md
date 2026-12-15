@@ -22,6 +22,11 @@ the sidebar. Newest first.
   one. A secret no script asks for can still be added at the bottom.
 - **Install Package is a page of tiles** too: what can be installed, what's installed, and
   what's already in the image, with search and an Install button on each.
+- **Ready scripts open folded.** When a script's settings are all filled in already, its page
+  opens on one line, "Ready to run with" and the values, plus Execute, so the banner and the
+  output have the screen (on a phone above all). Tap **Change** to open the form. A script that
+  needs an answer opens with the form showing, and the form opens by itself if a setting stops
+  being valid. On a phone the line stays on one row.
 - **Shorter pages, a guide for the detail.** Every runner now opens with one line on what it
   does; the explanations moved into its **Guide**, which most Tools and every Settings tab now
   have.

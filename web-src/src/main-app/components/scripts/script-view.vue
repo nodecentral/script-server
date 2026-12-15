@@ -23,13 +23,18 @@
       </button>
     </div>
     <button v-if="formFolded" class="run-summary" type="button" @click="unfoldForm">
-      <span class="run-summary-label">Ran with</span>
-      <span v-for="chip in runSummaryChips" :key="chip.name" class="run-summary-chip">{{ chip.text }}</span>
-      <span v-if="runSummaryChips.length === 0" class="run-summary-chip">no values</span>
-      <span class="run-summary-spacer"></span>
-      <span class="run-summary-edit"><i class="material-icons">edit</i>Edit the form</span>
+      <span class="run-summary-label">{{ foldedByRun ? 'Ran with' : 'Ready to run with' }}</span>
+      <span class="run-summary-chips">
+        <span v-for="chip in runSummaryChips" :key="chip.name" class="run-summary-chip">{{ chip.text }}</span>
+        <span v-if="runSummaryChips.length === 0" class="run-summary-chip">no values</span>
+      </span>
+      <span class="run-summary-edit"><i class="material-icons">edit</i><span
+          class="run-summary-edit-text">{{ foldedByRun ? 'Edit the form' : 'Change' }}</span></span>
     </button>
-    <ScriptParametersView v-show="!formFolded" ref="parametersView"/>
+    <div v-show="!formFolded" class="parameters-holder"
+         @change="markTouched" @click="markTouched" @focusin="markTouched" @input="markTouched">
+      <ScriptParametersView ref="parametersView"/>
+    </div>
     <div class="actions-panel">
       <button :disabled="!enableExecuteButton || scheduleMode"
               class="button-execute btn"
@@ -112,7 +117,9 @@ export default {
       descriptionOpen: false,
       descriptionOverflows: false,
       preloadOpen: false,
-      formFoldedByRun: false
+      formFoldedByRun: false,
+      // 3.6.0: a form with nothing to fill in opens folded, until the user changes it
+      formTouched: false
     }
   },
 
@@ -171,11 +178,40 @@ export default {
     },
 
     // Execute folds the form so the output gets the room (fold_on_execute, default on)
-    formFolded() {
+    foldedByRun() {
       if (!this.formFoldedByRun || !this.showLog || this.hasErrors || this.hideExecutionControls) {
         return false;
       }
       return !(this.scriptConfig && this.scriptConfig.foldOnExecute === false);
+    },
+
+    visibleParameterCount() {
+      const hidden = this.hiddenParameters || [];
+      return (this.configParameters || []).filter(p => !hidden.includes(p.name)).length;
+    },
+
+    // Every visible field has a usable value (its defaults are enough to run)
+    formReady() {
+      if (!this.scriptConfig || this.loading || this.visibleParameterCount === 0) {
+        return false;
+      }
+      const errors = this.visibleErrors || {};
+      return !Object.keys(errors).some(name => !!errors[name]);
+    },
+
+    // fold_when_ready (default on): open folded while nothing needs filling in, so the
+    // banner and the output keep the screen (a phone above all). It opens by itself as
+    // soon as a field needs an answer, and stays open once the user changes anything.
+    foldedWhenReady() {
+      if (this.formTouched || this.showLog || this.hasErrors || this.hideExecutionControls
+          || this.scheduleMode || !this.formReady) {
+        return false;
+      }
+      return !(this.scriptConfig && this.scriptConfig.foldWhenReady === false);
+    },
+
+    formFolded() {
+      return this.foldedByRun || this.foldedWhenReady;
     },
 
     runSummaryChips() {
@@ -390,8 +426,16 @@ export default {
       this.descriptionOpen = false;
     },
 
+    // only the user's own events: a dropdown filling itself in doesn't count
+    markTouched(event) {
+      if (!event || event.isTrusted) {
+        this.formTouched = true;
+      }
+    },
+
     unfoldForm() {
       this.formFoldedByRun = false;
+      this.formTouched = true;
     },
 
     measureDescription() {
@@ -537,6 +581,7 @@ export default {
 
     selectedScript() {
       this.formFoldedByRun = false;
+      this.formTouched = false;
       this.descriptionOpen = false;
       this.preloadOpen = false;
     },
@@ -731,8 +776,38 @@ function firstTextLine(output, format) {
   white-space: nowrap;
 }
 
-.run-summary-spacer {
+.run-summary-chips {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* a phone: one line, so the banner and the output keep the screen */
+@media (max-width: 600px) {
+  .run-summary {
+    flex-wrap: nowrap;
+  }
+
+  .run-summary-chips {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, black 85%, transparent);
+    mask-image: linear-gradient(to right, black 85%, transparent);
+  }
+
+  .run-summary-chip {
+    flex-shrink: 0;
+  }
+
+  .run-summary-label {
+    white-space: nowrap;
+  }
+
+  .run-summary-edit-text {
+    display: none;
+  }
 }
 
 .run-summary-edit {

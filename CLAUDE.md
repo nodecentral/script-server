@@ -3036,6 +3036,25 @@ value, which the rules are translated to); a field sent empty stays
 empty. Covers old schedules too. Three tests in `visibility_test.py`, and
 the real runner loaded with the button's values keeps `manual_repo`.
 
+**Fold when ready (`fold_when_ready`, default true):** the user asked for
+a runner whose defaults are enough to open collapsed, as after Execute,
+and to open (and stay dynamic) when something must be edited, with
+phones in mind. `script-view.vue`: `formReady` (config loaded, at least
+one visible field, no `visibleErrors`), `foldedWhenReady` (not touched,
+no run shown, no validation errors, not scheduling, not
+`foldWhenReady === false`), `formFolded = foldedByRun || foldedWhenReady`.
+The bar says "Ready to run with … Change" (after a run, "Ran with … Edit
+the form"). `formTouched` is set by Change, or by a **trusted** change/
+click/focusin/input on the new `.parameters-holder` wrapper, so a
+dropdown that fills itself in on load doesn't count. It's reset when
+another script is opened. Readiness is live: a field that becomes
+invalid unfolds the form. Under 600 px the bar is one line (chips
+clipped with a fade, Change as its icon only). Backend: `fold_when_ready`
+in `script_config.py`, `foldWhenReady` in `external_model.py`.
+`tests/unit/main-app/script_view_fold_test.js` (8 tests); checked at
+iPhone 13 size on a live server (Disk Usage and Hello World open folded,
+Form Demo: Backup open, Change opens, Execute shows "Ran with").
+
 **Runner text rule** (SCRIPTING.md 2.36.0): `summary` ≤ 120 characters,
 `description` ≤ 200 or none, `help` on every Tools-group and settings
 runner; new guides in `scripts/help/` (import_from_gitea, secrets,

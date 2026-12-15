@@ -840,6 +840,7 @@ one working. Their runners (`conf/runners/form_demo_*.json` in
 | `"help"` | A Markdown guide, path relative to `working_directory`, ending `.md`: `"help/my_script.md"`. Shows a **Guide** button that opens it over the form. |
 | `"sections"` | `[{"id": "where", "title": "Where to"}, {"id": "adv", "title": "Advanced", "collapsed": true}]`. Headings, in this order. A collapsed one opens with a tap and shows how many fields it holds. |
 | `"fold_on_execute"` | Default `true`: on Execute the form folds to a **Ran with** line of chips, so the output has the screen. `false` keeps it open (for a form you re-run with small changes). |
+| `"fold_when_ready"` | Script Server 3.6.0+, default `true`: when every shown field already has a usable value, the page opens folded to a **Ready to run with** line of chips (description hidden too), so the banner and the output have the screen. Tap **Change** to open it. A field that needs an answer opens it by itself; once the user changes anything it stays open. `false` always opens the form. |
 | `"preload_script": {..., "collapsed": true}` | The banner shows only its first line, with **Show** to open it. |
 
 ### Parameter fields
@@ -941,6 +942,13 @@ check in yours.
    and anything longer in `description` or the guide.
 5. Have the script print what it received, or at least the choice it
    acted on, so a run's output explains itself.
+6. **Give every field a default that does the everyday job** (Script
+   Server 3.6.0+). Then the page opens folded, one tap from Execute, and
+   on a phone the banner and the output aren't pushed off the screen by
+   the form. A field with no sensible default (what to restore, a name)
+   keeps the form open, which is right: the user has to answer it. A
+   field only some actions need goes behind `visible_if`, so it doesn't
+   keep the form open for the others.
 
 -----
 
