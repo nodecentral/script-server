@@ -3025,6 +3025,17 @@ shared helpers now say "tap … under Needs a value".
 **Packages:** `list_optional_packages.py --json` (installed via
 `importlib.metadata` / `dpkg-query`).
 
+**Fixed, `visible_if` and values not sent:** the Gitea cloud button failed
+with "No repo selected" on every runner. It posts the import's recorded
+`update_parameters` (`manual_repo`, `branch`, `token_key`, `apply`), which
+predate 3.5.1's `which` field. `update_visibility` treated the missing
+`which` as empty, so `manual_repo`/`repo`/`branch` (`visible_if: {which:
+one}`) were hidden and dropped. Now a field **absent** from the posted
+values counts as its default for the rules (`_default_user_value`, the UI
+value, which the rules are translated to); a field sent empty stays
+empty. Covers old schedules too. Three tests in `visibility_test.py`, and
+the real runner loaded with the button's values keeps `manual_repo`.
+
 **Runner text rule** (SCRIPTING.md 2.36.0): `summary` ≤ 120 characters,
 `description` ≤ 200 or none, `help` on every Tools-group and settings
 runner; new guides in `scripts/help/` (import_from_gitea, secrets,

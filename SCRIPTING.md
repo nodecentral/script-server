@@ -881,6 +881,9 @@ values the script receives (`"nas"`), not the `values_ui_mapping` labels.
 `--x`. A hidden `required` field doesn't stop Execute. A value for a
 hidden field from a schedule or an old run is dropped (and logged), not
 an error. So:
+- A field that isn't sent at all (an older schedule, a saved call) counts
+  as its `default` for the rules (Script Server 3.6.0+; before, as empty).
+  So give the field that drives the rules a default.
 - **Read every field with a fallback** (`os.environ.get('PARAM_X', default)`):
   a field your action doesn't use may simply be absent.
 - Don't rely on a hidden field's `default` reaching the script. If the

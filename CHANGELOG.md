@@ -25,6 +25,10 @@ the sidebar. Newest first.
 - **Shorter pages, a guide for the detail.** Every runner now opens with one line on what it
   does; the explanations moved into its **Guide**, which most Tools and every Settings tab now
   have.
+- **Fixed: the Gitea cloud button failed** with "No repo selected" on every script. Since
+  3.5.1 the Repo fields only show for *One repo*, and the button's saved settings predate that
+  choice, so the repo was dropped. A setting a saved update or schedule doesn't mention now
+  counts as its default.
 - Messages that ask for a secret now say to tap it under **Needs a value** in Secrets Manager.
 - Updated scripting guide (SCRIPTING.md 2.36.0): keep a runner's own text short and put the
   detail in its guide.

@@ -116,6 +116,27 @@ class ConfigModelVisibilityTest(unittest.TestCase):
         model = self._model(self._backup_parameters(), {'action': 'backup', 'dest': 'usb'})
         self.assertIsNone(model.parameter_values['note'].user_value)
 
+    def _which_parameters(self):
+        return [
+            _list('which', ['one', 'all'], default='one',
+                  values_ui_mapping={'one': 'One repo', 'all': 'Install all'}),
+            _text('repo', param='--repo', visible_if={'which': 'one'}),
+        ]
+
+    def test_field_not_sent_counts_as_its_default(self):
+        # The Gitea update button posts what an import recorded, which predates "which"
+        model = self._model(self._which_parameters(), {'repo': 'me/movies'})
+        self.assertEqual([], model.hidden_parameter_names())
+        self.assertEqual('me/movies', model.parameter_values['repo'].user_value)
+
+    def test_field_sent_empty_stays_empty(self):
+        model = self._model(self._which_parameters(), {'which': '', 'repo': 'me/movies'})
+        self.assertEqual(['repo'], model.hidden_parameter_names())
+
+    def test_field_sent_with_other_value_hides(self):
+        model = self._model(self._which_parameters(), {'which': 'Install all', 'repo': 'me/movies'})
+        self.assertEqual(['repo'], model.hidden_parameter_names())
+
     def test_set_param_value_updates_visibility(self):
         model = self._model(self._backup_parameters())
         self.assertEqual(['dest', 'folder', 'note'], model.hidden_parameter_names())

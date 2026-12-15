@@ -76,6 +76,14 @@ def create_failed_short_config(path, has_admin_rights):
     return ShortConfig(name=name, parsing_failed=True)
 
 
+def _default_user_value(parameter):
+    try:
+        return parameter.create_value_wrapper_for_default().user_value
+    except Exception:
+        LOGGER.exception('Failed to read the default of ' + parameter.name + ' for visible_if')
+        return None
+
+
 @observable_fields(
     'script_command',
     'description',
@@ -141,6 +149,11 @@ class ConfigModel:
                 return wrapper.user_value if wrapper is not None else None
         else:
             def get_value(parameter):
+                # A field not sent at all (an older schedule or saved call, or the Gitea
+                # update button posting what an import recorded) counts as its default,
+                # as the form would show it. A field sent empty stays empty.
+                if parameter.name not in user_values:
+                    return _default_user_value(parameter)
                 return parameter.normalize_user_value(user_values.get(parameter.name))
 
         hidden = visibility.compute_hidden(self.parameters, get_value)
