@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: preload/secret_test.py
-# Version: 1.0.0
+# Version: 1.1.0
 # Description: Banner for Test a Secret - which default secrets are set, and what each test will
 #              show. Reads the Secrets Store only: no network, no values shown.
 
@@ -18,6 +18,7 @@ SHOWS = {
     'AI': 'a short reply from the model',
     'Finance': 'a live price or figure',
     'Services': 'what the key can see',
+    'Media': 'that the film database accepts the key',
     'Notifications': 'a test notification on your phone',
 }
 

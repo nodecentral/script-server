@@ -4,6 +4,15 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.5.0 — 2026-12-15
+
+- **The Movie Database key.** `tmdb | API_KEY` is now in the list of secrets Script Server knows
+  about, so it shows in Secrets Manager and Secrets Viewer before Movies › Match Films to TMDB
+  has even run. Either kind of TMDB key works: the v3 API key or the v4 read access token (the
+  long one starting `eyJ`).
+- **Test a Secret** checks it with one free, read-only call to TMDB and says which kind of key
+  you stored.
+
 ## 3.4.0 — 2026-12-14
 
 - **Script Server Overview.** The Script Server category now starts with an overview page that

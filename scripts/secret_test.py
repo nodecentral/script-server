@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Name: secret_test.py
-# Version: 1.1.0
+# Version: 1.2.0
 # Description: Test a Secret - tries a secret from the Secrets Store against its real service and
 #              shows what came back: a reply from an AI model, a live share price, the latest
-#              inflation figure, your Paperless library, your Gitea repos, or a notification on
-#              your phone. Covers every secret listed in conf/secrets_defaults.json (a test in
+#              inflation figure, your Paperless library, your Gitea repos, The Movie Database's
+#              image server, or a notification on your phone. Covers every secret listed in conf/secrets_defaults.json (a test in
 #              src/tests/secret_test_test.py fails if one is missing), so a new default always
 #              arrives with a way to try it.
 #
@@ -92,7 +92,7 @@ def http_json(url, headers=None, data=None, method=None):
 def error_text(payload):
     """The provider's own error message, from the usual JSON shapes."""
     if isinstance(payload, dict):
-        for key in ('error', 'message', 'detail', 'Error Message', 'error_message', 'errors'):
+        for key in ('error', 'message', 'status_message', 'detail', 'Error Message', 'error_message', 'errors'):
             value = payload.get(key)
             if isinstance(value, dict):
                 value = value.get('message') or value.get('code') or json.dumps(value)
@@ -420,6 +420,30 @@ def check_prowl(s, opts):
     return Result(True, '📱 Sent: check your phone', [('Prowl said', outcome)])
 
 
+# --- Media ------------------------------------------------------------------------------------
+
+def tmdb_request(key):
+    """TMDB takes a v3 API key as ?api_key=, or a v4 read access token (a JWT, 'eyJ...') as a
+    Bearer header. Returns (query string, headers) for whichever this key is."""
+    if key.startswith('eyJ'):
+        return '', {'Authorization': f'Bearer {key}', 'Accept': 'application/json'}
+    return '?' + urllib.parse.urlencode({'api_key': key}), {'Accept': 'application/json'}
+
+
+def check_tmdb(s, opts):
+    query, headers = tmdb_request(s['API_KEY'])
+    q = expect_ok(*http_json('https://api.themoviedb.org/3/configuration' + query, headers),
+                  'The Movie Database')
+    images = q.get('images') if isinstance(q, dict) else None
+    if not isinstance(images, dict) or not images.get('secure_base_url', images.get('base_url')):
+        raise CheckFailed(f'unexpected reply: {error_text(q)}')
+    kind = 'v4 read access token' if s['API_KEY'].startswith('eyJ') else 'v3 API key'
+    base = images.get('secure_base_url') or images.get('base_url')
+    return Result(True, f'TMDB accepts the {kind}',
+                  [('Key type', kind), ('Image server', base),
+                   ('Poster sizes', ', '.join(images.get('poster_sizes') or []) or '?')])
+
+
 # --- Registry -------------------------------------------------------------------------------
 # product -> (label, group, keys it needs, check). Every product in conf/secrets_defaults.json
 # must be here (src/tests/secret_test_test.py checks it), with the same keys.
@@ -440,10 +464,11 @@ CHECKS = {
     'tiingo': ('Tiingo', 'Finance', ['API_KEY'], check_tiingo),
     'paperless': ('Paperless-ngx', 'Services', ['URL', 'TOKEN'], check_paperless),
     'gitea': ('Gitea', 'Services', ['URL', 'TOKEN'], check_gitea),
+    'tmdb': ('The Movie Database (TMDB)', 'Media', ['API_KEY'], check_tmdb),
     'pushover': ('Pushover', 'Notifications', ['TOKEN', 'USER_KEY'], check_pushover),
     'prowl': ('Prowl', 'Notifications', ['TOKEN'], check_prowl),
 }
-ICONS = {'AI': '🤖', 'Finance': '📈', 'Services': '🗂️', 'Notifications': '🔔'}
+ICONS = {'AI': '🤖', 'Finance': '📈', 'Services': '🗂️', 'Media': '🎬', 'Notifications': '🔔'}
 ALL_CHOICE = 'all | All secrets that are set'
 
 

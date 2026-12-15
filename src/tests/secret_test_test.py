@@ -49,6 +49,14 @@ class EveryDefaultHasATest(unittest.TestCase):
         self.assertEqual(secret_test.ALL_CHOICE, lines[0])
         self.assertEqual(['all'] + list(secret_test.CHECKS), [line.split(' | ')[0] for line in lines])
 
+    def test_every_group_has_an_icon_and_a_banner_line(self):
+        import runpy
+        shows = runpy.run_path(os.path.join(REPO, 'scripts', 'preload', 'secret_test.py'),
+                               run_name='not_main')['SHOWS']
+        for product, (_label, group, _keys, _check) in secret_test.CHECKS.items():
+            self.assertIn(group, secret_test.ICONS, f'{product}: group {group} has no icon')
+            self.assertIn(group, shows, f'{product}: group {group} has no line in the banner (SHOWS)')
+
     def test_runner_default_is_a_dropdown_line(self):
         with open(RUNNER, encoding='utf-8') as f:
             runner = json.load(f)
@@ -67,6 +75,33 @@ class ChecksReadReplies(unittest.TestCase):
         self.assertTrue(r.ok)
         self.assertEqual('AAPL: 231.50', r.headline)
         self.assertIn(('Today', '▼ -1.25 (-0.54%)'), r.facts)
+
+    def test_tmdb_v3_key_goes_in_the_query(self):
+        reply = {'images': {'base_url': 'http://image.tmdb.org/t/p/',
+                            'secure_base_url': 'https://image.tmdb.org/t/p/',
+                            'poster_sizes': ['w92', 'w500', 'original']}}
+        with self.reply((200, reply)) as http:
+            r = secret_test.check_tmdb({'API_KEY': 'abc123'}, opts())
+        url, headers = http.call_args.args[:2]
+        self.assertEqual('https://api.themoviedb.org/3/configuration?api_key=abc123', url)
+        self.assertNotIn('Authorization', headers)
+        self.assertEqual('TMDB accepts the v3 API key', r.headline)
+        self.assertIn(('Image server', 'https://image.tmdb.org/t/p/'), r.facts)
+
+    def test_tmdb_v4_token_goes_in_a_bearer_header(self):
+        with self.reply((200, {'images': {'base_url': 'http://image.tmdb.org/t/p/'}})) as http:
+            r = secret_test.check_tmdb({'API_KEY': 'eyJhbGciOi.x.y'}, opts())
+        url, headers = http.call_args.args[:2]
+        self.assertEqual('https://api.themoviedb.org/3/configuration', url)
+        self.assertEqual('Bearer eyJhbGciOi.x.y', headers['Authorization'])
+        self.assertEqual('TMDB accepts the v4 read access token', r.headline)
+
+    def test_tmdb_rejected_key_shows_its_message(self):
+        reply = {'status_code': 7, 'status_message': 'Invalid API key: You must be granted a valid key.',
+                 'success': False}
+        with self.reply((401, reply)):
+            with self.assertRaisesRegex(secret_test.CheckFailed, 'rejected the key \\(401\\): Invalid API key'):
+                secret_test.check_tmdb({'API_KEY': 'k'}, opts())
 
     def test_finnhub_unknown_symbol(self):
         with self.reply((200, {'c': 0, 'd': None})):

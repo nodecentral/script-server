@@ -1102,6 +1102,11 @@ its check in the same commit.
   secrets and stay readable.
 - Alpha Vantage returns a quote even for unknown keys (checked with
   "dummy"), so its card says UNVERIFIED instead of OK.
+- `tmdb.API_KEY` (3.5.0, from ss_movie_file_management's Match Films to
+  TMDB) holds either a v3 API key, sent as `?api_key=`, or a v4 read
+  access token (starts `eyJ`), sent as `Authorization: Bearer`; the check
+  (`GET /3/configuration`) picks by prefix, as the consuming script does.
+  Both forms of dummy key were rejected cleanly by the live API.
 - Verified against every live endpoint with dummy keys (each one rejected
   cleanly), and in a browser on a live server. A real success needs real
   keys, so success cards were checked with canned replies only.
