@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.34.0
-Last updated: 2026-12-14
+Version: 2.35.0
+Last updated: 2026-12-15
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -1323,7 +1323,29 @@ and per-file control is there when asked for, never required.
 2. **One confirmation for the whole job:** a `confirm` list parameter,
    default `false` = preview (see Asking for Input). Offer narrowing as
    optional fields: **only** these files, **except** these, **detail**
-   (show every file's diff). Leave them empty and the whole job runs.
+   (show every file's diff), **step through** (below). Leave them empty
+   and the whole job runs.
+
+   **Step through, one item at a time.** Every runner that writes to
+   many items offers it, not only some (2026-12-15, the user's call:
+   Movies' Match Films to TMDB could step, Write Movie Metadata couldn't,
+   and stepping is what you want once the preview shows a few things
+   worth checking). A `step` list field, default `no`. With `yes`, after
+   the preview the script takes one item at a time:
+   - show that item's planned change (its diff, for a kind that was
+     trialled), then ask `apply / skip / all / stop` in the run console
+     with `ask()` (Asking for Input), timing out to **skip**, never to
+     apply. `all` applies the rest without asking; `stop` ends the run.
+   - journal, write and read back that item (steps 3 to 5) before asking
+     about the next, so a stop at any point leaves every applied item
+     journaled and checked.
+   - number the items in the preview, so **only** can name the ones worth
+     checking and the step-through covers just those.
+   - end with applied / skipped / not reached, and the numbers to pass
+     to **only** to finish the skipped ones later.
+
+   A scheduled run has nobody to answer, so every prompt times out to
+   skip and nothing is written: leave `step` at `no` in a schedule.
 3. **Journal before writing.** Record each file's old values and its
    modified time in `/app/data/<subject>/`, per run, so any run can be
    undone, **including files that failed the check**. Those are the
@@ -1560,7 +1582,22 @@ def ask(prompt, timeout=120, default='n'):
     return (sys.stdin.readline().strip() or default).lower()
 ```
 Bash: `read -r -t 120 answer || answer=n`. Lua has no read timeout of its
-own; use `io.popen` on that bash line, or a `confirm` parameter.
+own, so it hands the read to bash (checked under 5.1 and 5.4, answered
+and timed out; bash reads one line at a time, so the next answer stays
+for the next prompt):
+```lua
+local function ask(prompt, timeout, default)
+    io.write(prompt, "\n"); io.flush()
+    local p = io.popen("bash -c 'read -r -t " .. timeout .. " a && printf %s \"$a\"'")
+    local answer = p:read("*a") or ""
+    p:close()
+    if answer == "" then
+        print(("(no answer in %ds - using %q)"):format(timeout, default)); io.flush()
+        return default
+    end
+    return answer:lower()
+end
+```
 
 -----
 

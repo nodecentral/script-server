@@ -12,6 +12,8 @@ the sidebar. Newest first.
   long one starting `eyJ`).
 - **Test a Secret** checks it with one free, read-only call to TMDB and says which kind of key
   you stored.
+- Updated scripting guide (SCRIPTING.md 2.35.0): any script that changes many files should let
+  you step through them one at a time after the preview, applying or skipping each.
 
 ## 3.4.0 — 2026-12-14
 

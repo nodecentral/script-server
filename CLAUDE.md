@@ -1562,7 +1562,13 @@ has the steps). Trial on copies (all files, or a sample per kind of
 change for bulk), one confirmation with optional only/except/detail
 narrowing, a journal of old values that can undo any run including
 failed files, then read back every file: only the expected tags
-changed, each to its value, modified time exact. Checked here (exiftool
+changed, each to its value, modified time exact. Since SCRIPTING.md
+2.35.0 (2026-12-15, the user's call) every runner that writes to many
+items also offers a **step through** mode: after the preview, one item
+at a time, `apply / skip / all / stop` asked in the run console with a
+timeout to skip, each item written and read back before the next.
+Match Films to TMDB had it and Write Movie Metadata didn't, which is
+where it came from. Checked here (exiftool
 12.76): a full `-j -n -G1 -a` diff of an `-o` copy shows tags the format
 adds by itself (GPS write on a plain JPEG added `GPSVersionID`, IFD0
 resolution tags, `ExifByteOrder`). `-P` keeps the modified time only to
@@ -1819,7 +1825,22 @@ def ask(prompt, timeout=120, default='n'):
     return (sys.stdin.readline().strip() or default).lower()
 ```
 Bash: `read -r -t 120 answer || answer=n`. Lua has no read timeout of its
-own; use `io.popen` on that bash line, or a `confirm` parameter.
+own, so it hands the read to bash (checked under 5.1 and 5.4, answered
+and timed out; bash reads one line at a time, so the next answer stays
+for the next prompt):
+```lua
+local function ask(prompt, timeout, default)
+    io.write(prompt, "\n"); io.flush()
+    local p = io.popen("bash -c 'read -r -t " .. timeout .. " a && printf %s \"$a\"'")
+    local answer = p:read("*a") or ""
+    p:close()
+    if answer == "" then
+        print(("(no answer in %ds - using %q)"):format(timeout, default)); io.flush()
+        return default
+    end
+    return answer:lower()
+end
+```
 
 -----
 
