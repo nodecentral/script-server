@@ -22,10 +22,19 @@
 # (network unreachable, bad token, wrong URL, non-JSON response) is normalized into
 # GiteaApiError with a message meant to be shown directly to a user - callers should never need
 # to catch raw `requests` exceptions.
+#
+# Script Server repos (3.5.1): a repo is one if it has a top-level runners/ folder, the same rule
+# the import itself applies. script_server_repos() asks Gitea's contents API, in parallel, and
+# keeps each answer in /app/data/script_server/gitea_repo_kinds.json until the repo is pushed to
+# again, so the banner and the Repo dropdown only pay for repos that changed. An answer Gitea
+# couldn't give (None) counts as a Script Server repo: never hide a repo on a failed check.
 
+import concurrent.futures
+import json
 import os
 import sys
 from datetime import datetime
+from urllib.parse import quote
 
 import requests
 
@@ -37,6 +46,8 @@ REPOS_PAGE_SIZE = 50
 REPOS_MAX_PAGES = 20  # safety cap - 1000 repos is far beyond any real personal Gitea instance
 
 RESERVED_GITEA_KEYS = {'URL'}
+APP_ROOT = os.environ.get('SCRIPT_SERVER_APP_ROOT', '/app')
+REPO_KINDS_PATH = os.path.join(APP_ROOT, 'data', 'script_server', 'gitea_repo_kinds.json')
 
 
 class GiteaApiError(Exception):
@@ -102,7 +113,7 @@ def resolve_gitea_token(explicit_token, token_key):
         stored_names = ', '.join(f'gitea.{key}' for key, _ in stored)
         raise GiteaApiError(
             f'Multiple Gitea tokens are stored ({stored_names}) - pick one from the '
-            '"Gitea Token" dropdown, or fill in the manual token field directly.'
+            '"Gitea token" field under Advanced, or fill in One-off token.'
         )
 
     return '', 'none (public repo assumed)'
@@ -200,6 +211,86 @@ def list_user_repo_details(gitea_url, token):
                   reverse=True)
 
 
+def has_runners_folder(gitea_url, token, full_name, branch):
+    """True if the repo has a top-level runners/ folder on that branch, False if not, None if
+    Gitea couldn't say (unreachable, refused)."""
+    owner, _sep, repo = full_name.partition('/')
+    url = (f'{gitea_url.rstrip("/")}/api/v1/repos/{quote(owner, safe="")}/{quote(repo, safe="")}'
+           f'/contents/runners?ref={quote(branch or "", safe="")}')
+    headers = {'Authorization': f'token {token}'} if token else {}
+    try:
+        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+    except requests.exceptions.RequestException:
+        return None
+    if response.status_code == 404:
+        return False  # no such folder (or an empty repo)
+    if not response.ok:
+        return None
+    try:
+        data = response.json()
+    except ValueError:
+        return None
+    return isinstance(data, list)  # a folder lists its entries; a file called "runners" is a dict
+
+
+def _load_repo_kinds():
+    try:
+        with open(REPO_KINDS_PATH, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_repo_kinds(kinds):
+    try:
+        os.makedirs(os.path.dirname(REPO_KINDS_PATH), exist_ok=True)
+        tmp = REPO_KINDS_PATH + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(kinds, f, indent=1, sort_keys=True)
+        os.replace(tmp, REPO_KINDS_PATH)
+    except OSError:
+        pass  # only a cache: the next call checks again
+
+
+def script_server_repos(gitea_url, token, repos):
+    """{full_name: True|False|None} for repos from list_user_repo_details(): does each have a
+    runners/ folder on its default branch? Cached per repo until its updated_at or branch moves."""
+    kinds = _load_repo_kinds()
+    base = gitea_url.rstrip('/')
+    result, to_check = {}, []
+    for repo in repos:
+        stamp = repo['updated_at'].isoformat() if repo.get('updated_at') else ''
+        key = f'{base}|{repo["full_name"]}'
+        cached = kinds.get(key)
+        if isinstance(cached, dict) and cached.get('updated_at') == stamp \
+                and cached.get('branch') == repo['default_branch'] and cached.get('runners') is not None:
+            result[repo['full_name']] = cached['runners']
+        else:
+            to_check.append((key, repo, stamp))
+    if to_check:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(to_check))) as pool:
+            answers = list(pool.map(
+                lambda item: has_runners_folder(gitea_url, token, item[1]['full_name'],
+                                                item[1]['default_branch']), to_check))
+        for (key, repo, stamp), answer in zip(to_check, answers):
+            result[repo['full_name']] = answer
+            if answer is not None:
+                kinds[key] = {'updated_at': stamp, 'branch': repo['default_branch'], 'runners': answer}
+        _save_repo_kinds(kinds)
+    return result
+
+
+def default_branch(gitea_url, token, full_name):
+    """The repo's default branch, or None if Gitea can't say."""
+    owner, _sep, repo = full_name.partition('/')
+    try:
+        data = api_get(gitea_url, token, f'/repos/{quote(owner, safe="")}/{quote(repo, safe="")}')
+    except GiteaApiError:
+        return None
+    return data.get('default_branch') or None
+
+
 def parse_gitea_time(value):
     """Gitea/git ISO-8601 timestamp ('2026-11-11T14:02:33Z' or with an offset) -> aware
     datetime in the container's local time zone (TZ from the compose file), or None."""
@@ -236,13 +327,17 @@ def _cmd_dropdown_repos(args):
             print('-- no Gitea token available - add one via Secrets Manager (a manually typed '
                   'token cannot drive this dropdown, only the actual import) --')
             return
-        repos = list_user_repos(gitea_url, token)
+        details = list_user_repo_details(gitea_url, token)
     except GiteaApiError as e:
         print(f'-- could not fetch repos: {e} --')
         return
 
+    # Only Script Server repos (a runners/ folder; see script_server_repos above). A repo whose
+    # check failed stays listed.
+    kinds = script_server_repos(gitea_url, token, details)
+    repos = sorted(r['full_name'] for r in details if kinds.get(r['full_name']) is not False)
     if not repos:
-        print('-- no repos found for this token --')
+        print('-- no Script Server repos (with a runners/ folder) found for this token --')
         return
 
     for full_name in repos:

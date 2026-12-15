@@ -4,6 +4,17 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.5.1 — 2026-12-15
+
+- **Import from Gitea only shows Script Server repos.** A repo counts when it has a `runners/`
+  folder. The banner lists those with a one-line count (up to date, newer changes, not
+  imported) and folds the rest into a line you can open. The Repo dropdown lists only them, and
+  *Install all* no longer downloads the others to find out. A repo you already imported is
+  always shown.
+- **A tidier Import from Gitea form.** Which repos comes first, then Repo, Branch and
+  **Apply changes** (off is a preview). The token choice, a typed repo and a one-off token are
+  in a folded Advanced section. Leave Branch blank for the repo's default branch.
+
 ## 3.5.0 — 2026-12-15
 
 - **Hear when a scheduled run fails.** A schedule now has an "If a run fails" setting: pick

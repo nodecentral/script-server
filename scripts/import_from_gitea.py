@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: import_from_gitea.py
-# Version: 5.4.0
+# Version: 5.5.0
 # Description: Clones a Gitea repo (expected to have its own top-level
 #              scripts/ and runners/ folders) and mirrors scripts/ into
 #              /app/scripts and runners/ into /app/conf/runners: existing
@@ -315,8 +315,8 @@ def clone_repo(gitea_url, owner, repo, branch, token, clone_dir):
         print(result.stderr.replace(token, '***') if token else result.stderr, file=sys.stderr)
         if 'could not read Username' in result.stderr or 'Authentication failed' in result.stderr:
             raise ImportFailed('This repo needs a Gitea access token - pick "gitea | TOKEN" from Secrets '
-                               'Manager\'s Entry dropdown and set it, or fill in the manual "token" field '
-                               'directly (Gitea > Settings > Applications > Generate New Token, needs read '
+                               'Manager\'s Entry dropdown and set it, or fill in One-off token under Advanced '
+                               '(Gitea > Settings > Applications > Generate New Token, needs read '
                                'access to the repo).')
         raise ImportFailed('Clone failed - check the URL, branch, credentials, and that this Gitea '
                            'instance is reachable from the container.')
@@ -341,14 +341,14 @@ def resolve_owner_repo(repo_selection, manual_repo):
     manual = (manual_repo or '').strip()
     if manual:
         if '/' not in manual:
-            print('Manual Repo must be in the form owner/repo, e.g. someuser/somerepo.',
+            print('"Or type owner/repo" must be in the form owner/repo, e.g. someuser/somerepo.',
                   file=sys.stderr)
             sys.exit(1)
         owner, _, repo = manual.partition('/')
         return owner.strip(), repo.strip()
 
     print('No repo selected - pick one from the Repo dropdown above (needs a working Gitea '
-          'token), or fill in Manual Repo (owner/repo) directly.', file=sys.stderr)
+          'token), or type it in "Or type owner/repo" under Advanced.', file=sys.stderr)
     sys.exit(1)
 
 
@@ -380,7 +380,7 @@ def parse_args():
                              'all: every repo the token can see that has a runners/ folder')
     parser.add_argument('--repo', default=os.environ.get('PARAM_REPO', ''))
     parser.add_argument('--manual_repo', default=os.environ.get('PARAM_MANUAL_REPO', ''))
-    parser.add_argument('--branch', default=os.environ.get('PARAM_BRANCH', 'main'))
+    parser.add_argument('--branch', default=os.environ.get('PARAM_BRANCH', ''))
     parser.add_argument('--token-key', default=os.environ.get('PARAM_TOKEN_KEY', ''))
     parser.add_argument('--apply', action='store_true', default=os.environ.get('PARAM_APPLY') == 'true')
     return parser.parse_args()
@@ -477,21 +477,43 @@ def installed_sources(gitea_url):
 
 
 def all_sources(gitea_url, token_key, explicit_token):
-    """[(owner, repo, branch, token_key)] for every repo the token can see: repos imported
-    before keep their branch; new ones use Gitea's default branch."""
+    """([(owner, repo, branch, token_key)], [names without runners/]) for every repo the token
+    can see. Repos imported before keep their branch; new ones use Gitea's default branch.
+    A repo Gitea says has no runners/ folder is left out without cloning it; one whose check
+    failed stays in, and import_repo(require_runners=True) decides after cloning."""
     try:
         token, _source = resolve_gitea_token(explicit_token, token_key)
         from gitea_client import list_user_repo_details
         repos = list_user_repo_details(gitea_url, token)
     except GiteaApiError as e:
         raise ImportFailed(str(e))
+    try:
+        from gitea_client import script_server_repos
+        kinds = script_server_repos(gitea_url, token, repos)
+    except ImportError:  # an older gitea_client.py: check each repo after cloning instead
+        kinds = {}
     known = {(o, r): (b, k) for o, r, b, k in installed_sources(gitea_url)}
-    sources = []
+    sources, other = [], []
     for details in repos:
         owner, _sep, repo = details['full_name'].partition('/')
+        if kinds.get(details['full_name']) is False and (owner, repo) not in known:
+            other.append(details['full_name'])
+            continue
         branch, key = known.get((owner, repo), (details.get('default_branch') or 'main', token_key))
         sources.append((owner, repo, branch, key))
-    return sorted(sources)
+    return sorted(sources), sorted(other)
+
+
+def repo_default_branch(gitea_url, owner, repo, token_key, explicit_token):
+    """Gitea's default branch for a repo, for a blank Branch field; 'main' if it can't say."""
+    try:
+        from gitea_client import default_branch
+        token, _source = resolve_gitea_token(explicit_token, token_key)
+        branch = default_branch(gitea_url, token, f'{owner}/{repo}')
+    except (ImportError, GiteaApiError):
+        branch = None
+    print(f'Branch: {branch or "main"} (the field was blank, so the repo\'s default branch)')
+    return branch or 'main'
 
 
 def main():
@@ -512,8 +534,10 @@ def main():
 
     if args.which == 'one':
         owner, repo = resolve_owner_repo(args.repo, args.manual_repo)
+        branch = (args.branch or '').strip() or repo_default_branch(
+            gitea_url, owner, repo, args.token_key, explicit_token)
         try:
-            summary = import_repo(gitea_url, owner, repo, args.branch, args.token_key,
+            summary = import_repo(gitea_url, owner, repo, branch, args.token_key,
                                   explicit_token, args.apply)
         except ImportFailed as e:
             print(str(e), file=sys.stderr)
@@ -533,8 +557,10 @@ def main():
             print(f'Updating the {len(sources)} repo(s) imported before: '
                   + ', '.join(f'{o}/{r}' for o, r, _b, _k in sources))
         else:
-            sources = all_sources(gitea_url, args.token_key, explicit_token)
-            print(f'The token can see {len(sources)} repo(s); importing those with a runners/ folder.')
+            sources, other = all_sources(gitea_url, args.token_key, explicit_token)
+            print(f'Importing {len(sources)} Script Server repo(s) (with a runners/ folder).')
+            if other:
+                print(f'Not imported, no runners/ folder: {", ".join(other)}')
     except ImportFailed as e:
         print(str(e), file=sys.stderr)
         sys.exit(1)

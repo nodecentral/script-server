@@ -1,6 +1,6 @@
 # Script-Server.md — Platform Context
 
-Version: 2.4.0
+Version: 2.4.1
 Last updated: 2026-12-15
 
 ## Platform Overview
@@ -2940,6 +2940,34 @@ script. Waiting for the user's steps on the NAS.
 - Frontend 752/752; `vue-cli-service build` clean.
 - Live server, Playwright at iPad Mini size: Secrets Manager's filter and
   fields, and Secrets Viewer's Test button running a spec check inline.
+
+### 2026-12-15 — v3.5.1: Import from Gitea shows only Script Server repos
+
+Reported on Unraid: the banner listed every repo the token sees (30,
+several not Script Server repos), and the form was 3.2-style (raw names,
+token fields first). Install all already skipped repos without
+`runners/`, but only after cloning each one.
+- `scripts/shared/gitea_client.py`: `has_runners_folder()` (`GET
+  /api/v1/repos/{o}/{r}/contents/runners?ref=<branch>`: a list is a
+  folder, 404 is none, anything else `None`), `script_server_repos()`
+  (8 at a time, cached in `/app/data/script_server/gitea_repo_kinds.json`
+  per `url|owner/repo` until its `updated_at` or default branch changes;
+  `None` is never cached), `default_branch()`. `dropdown-repos` lists
+  only repos not known to lack the folder.
+- `scripts/preload/import_from_gitea.py` 2.3.0: a count line, the table of
+  Script Server repos (installed ones always), the rest folded in a
+  `<details>`.
+- `scripts/import_from_gitea.py` 5.5.0: `all_sources` returns `(sources,
+  other)` and leaves out a repo Gitea says has no folder before cloning;
+  `require_runners` stays as the backstop for `None`. A blank Branch
+  resolves to Gitea's default branch (`repo_default_branch`), which is
+  what gets stored for the update button.
+- Runner 5.5.0: `summary`, sections Import and Advanced (collapsed),
+  labels, hints, placeholders. **Parameter names are unchanged**, since
+  saved `update_parameters` and `GiteaUpdateButton` post them; a test
+  checks the set.
+- Tests: `gitea_repo_kinds_test.py` (new), three new cases in
+  `import_from_gitea_test.py`.
 
 ## Upstream Sync Status
 

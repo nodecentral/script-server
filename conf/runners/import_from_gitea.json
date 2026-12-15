@@ -1,38 +1,31 @@
 {
-  "_version": "5.4.0",
+  "_version": "5.5.0",
   "name": "Import from Gitea",
   "placement": "settings",
-  "description": "Mirrors a Gitea repo's (or, with Which repos, every repo already imported, or every repo the token can see) top-level scripts/ + runners/ folders into this instance (scripts/ -> /app/scripts, runners/ -> /app/conf/runners). Overwrites existing files with the latest version, and REMOVES files that this same source previously imported but no longer has upstream (e.g. you deleted/renamed a script in Gitea) - only files previously imported from this exact url+owner+repo are ever candidates for removal, nothing else under scripts/ or conf/runners/ is touched. Dry-run by default (lists every file with its installed and Gitea version, when it last changed in Gitea, and whether it is new, an update or OLDER than what's installed - writes nothing) - check 'apply' to actually sync. Once imported, admins get a one-tap update button (cloud icon) in each imported script's header that re-imports its repo straight away. No Gitea URL field here either: both the URL and its token(s) live in the Secrets Store's 'gitea' product (key URL, plus one or more token keys) via Secrets Manager - the banner (before you click Run) checks both are set and confirms the token actually works. Repo below then lists live 'owner/repo' options straight from Gitea for that token, no owner/username to type separately. The manual 'token' field is a one-off override for the actual import step only - Script-Server does not allow a masked/secure field to drive a dropdown, so it can't populate Repo live; use Manual Repo below in that case.",
+  "summary": "Install or update Script Server repos from Gitea: their scripts/ and runners/ folders.",
+  "description": "Copies a Gitea repo's top-level scripts/ folder into /app/scripts and runners/ into /app/conf/runners. Files this same repo imported before and no longer has are removed; nothing else is touched. Only repos with a runners/ folder are offered. Without Apply changes it is a preview: every file with its installed and Gitea version, and whether it is new, an update or older. The Gitea URL and tokens come from the Secrets Store (product gitea), set in Secrets Manager. After an import, each imported script's header has a cloud button that updates its repo in one tap.",
   "script_path": "import_from_gitea.py",
   "working_directory": "/app/scripts",
   "preload_script": {
     "script": "/app/scripts/preload/import_from_gitea.py",
     "output_format": "html_iframe"
   },
+  "sections": [
+    {
+      "id": "import",
+      "title": "Import"
+    },
+    {
+      "id": "advanced",
+      "title": "Advanced: token and typed repo",
+      "collapsed": true
+    }
+  ],
   "parameters": [
-    {
-      "name": "token",
-      "description": "Manual Gitea access token for the actual import step only (Script-Server can't use a masked field to drive the Repo dropdown below - use Manual Repo if you need this).",
-      "secure": true,
-      "pass_as": "env_variable",
-      "env_var": "GITEA_TOKEN"
-    },
-    {
-      "name": "token_key",
-      "param": "--token-key",
-      "description": "Stored Gitea token to use - pre-selected from the Secrets Store (the most recently set one if several are stored), and what drives the live Repo dropdown below",
-      "type": "list",
-      "values": {
-        "script": "/app/scripts/shared/gitea_client.py dropdown-tokens"
-      },
-      "default": {
-        "script": "/app/scripts/shared/gitea_client.py default-token 2>/dev/null || true",
-        "shell": true
-      }
-    },
     {
       "name": "which",
       "label": "Which repos",
+      "section": "import",
       "param": "--which",
       "type": "list",
       "values": [
@@ -49,13 +42,15 @@
       "ui": {
         "style": "buttons"
       },
-      "hint": "Update all installed: every repo imported before, each from its own branch. Install all: every repo the token can see that has a runners/ folder."
+      "hint": "Update all installed: every repo imported before, each from its own branch. Install all: every Script Server repo the token can see."
     },
     {
       "name": "repo",
+      "label": "Repo",
+      "section": "import",
       "param": "--repo",
       "type": "list",
-      "description": "Live list of 'owner/repo' options for the stored token above - re-fetches whenever Gitea Token changes. Leave on the error/empty option and use Manual Repo below if this can't be populated (e.g. a public repo with no token, or you're using the manual token field instead).",
+      "description": "Script Server repos (with a runners/ folder) the Gitea token can see. If it can't list them, type the repo under Advanced instead.",
       "values": {
         "script": "/app/scripts/shared/gitea_client.py dropdown-repos '${token_key}'",
         "shell": true
@@ -65,27 +60,58 @@
       }
     },
     {
-      "name": "manual_repo",
-      "param": "--manual_repo",
-      "description": "Fallback when Repo above can't list live (e.g. a public repo with no token) - format owner/repo, e.g. someuser/somerepo. Ignored if Repo has a real selection.",
-      "visible_if": {
-        "which": "one"
-      }
-    },
-    {
       "name": "branch",
+      "label": "Branch",
+      "section": "import",
       "param": "--branch",
-      "description": "Branch to import from",
-      "default": "main",
+      "placeholder": "the repo's default branch",
+      "hint": "Leave blank for the repo's default branch.",
       "visible_if": {
         "which": "one"
       }
     },
     {
       "name": "apply",
+      "label": "Apply changes",
+      "section": "import",
       "param": "--apply",
       "no_value": true,
-      "description": "Actually sync files (otherwise dry-run only, listing what would change)"
+      "description": "Off: a preview that writes nothing. On: files are copied, updated and removed."
+    },
+    {
+      "name": "token_key",
+      "label": "Gitea token",
+      "section": "advanced",
+      "param": "--token-key",
+      "description": "Which stored Gitea token to use. The most recently set one is picked for you; it also fills the Repo list.",
+      "type": "list",
+      "values": {
+        "script": "/app/scripts/shared/gitea_client.py dropdown-tokens"
+      },
+      "default": {
+        "script": "/app/scripts/shared/gitea_client.py default-token 2>/dev/null || true",
+        "shell": true
+      }
+    },
+    {
+      "name": "manual_repo",
+      "label": "Or type owner/repo",
+      "section": "advanced",
+      "param": "--manual_repo",
+      "placeholder": "owner/repo",
+      "description": "Only when Repo can't list it, e.g. a public repo with no token. Ignored when Repo has a real choice.",
+      "visible_if": {
+        "which": "one"
+      }
+    },
+    {
+      "name": "token",
+      "label": "One-off token",
+      "section": "advanced",
+      "description": "A token for this import only, not stored. It can't fill the Repo list (Script Server doesn't let a masked field drive a dropdown), so type the repo above.",
+      "secure": true,
+      "pass_as": "env_variable",
+      "env_var": "GITEA_TOKEN"
     }
   ]
 }

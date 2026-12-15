@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: preload/import_from_gitea.py
-# Version: 2.2.0
+# Version: 2.3.0
 # Description: preload_script for conf/runners/import_from_gitea.json - checks whether a Gitea
 #              URL and token are configured in the Secrets Store before the form even loads. With
 #              no URL, or no token, shows secrets_store.missing_secret_banner_html()'s themed
@@ -22,6 +22,9 @@
 #              field's default) instead of stopping, and lists the token's repos, most recently
 #              updated first, with what's installed from each (commit + import time, from the
 #              import state file) - so it's clear whether Gitea has something newer.
+#              2.3.0: lists only Script Server repos (a top-level runners/ folder, checked through
+#              Gitea's API and cached: gitea_client.script_server_repos()), with a count of what is
+#              imported, out of date and not imported; the other repos are named in one folded line.
 
 import html
 import json
@@ -31,7 +34,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 from gitea_client import (  # noqa: E402
     GiteaApiError, format_time, get_authenticated_user, list_gitea_tokens, list_user_repo_details,
-    most_recent_gitea_token, parse_gitea_time, resolve_gitea_url,
+    most_recent_gitea_token, parse_gitea_time, resolve_gitea_url, script_server_repos,
 )
 from secrets_store import get_secret, missing_secret_banner_html  # noqa: E402
 
@@ -80,12 +83,15 @@ STYLE = """
   }
   .newer { color: #e65100; font-weight: 500; }
   .muted { color: rgba(0, 0, 0, 0.56); }
+  .counts { margin-top: 6px; }
+  details.hidden-repos { margin-top: 8px; font-size: 0.85rem; }
+  details.hidden-repos summary { cursor: pointer; color: rgba(0, 0, 0, 0.56); }
 </style>
 """
 
 
-STATE_PATH = '/app/data/gitea_import_state.json'
-MAX_REPOS_SHOWN = 15
+STATE_PATH = os.path.join(os.environ.get('SCRIPT_SERVER_APP_ROOT', '/app'), 'data', 'gitea_import_state.json')
+MAX_REPOS_SHOWN = 40
 
 
 def load_import_state(gitea_url):
@@ -104,33 +110,58 @@ def load_import_state(gitea_url):
     return result
 
 
-def repos_table(gitea_url, repos):
+def repo_status(repo, entry):
+    """(status, cell html): 'new', 'newer' or 'current'."""
+    if entry is None:
+        return 'new', '<span class="muted">not imported</span>'
+    imported_at = format_time(entry.get('imported_at')) or 'before import tracking'
+    commit = entry.get('commit')
+    cell = html.escape(imported_at) + (
+        f' <span class="mono muted">{html.escape(commit)}</span>' if commit else '')
+    imported_dt = parse_gitea_time(entry.get('imported_at'))
+    if repo['updated_at'] and imported_dt and repo['updated_at'] > imported_dt:
+        return 'newer', cell + ' <span class="newer">- Gitea has newer changes</span>'
+    if imported_dt is None:
+        return 'newer', cell + ' <span class="newer">- update to start tracking</span>'
+    return 'current', cell
+
+
+def repos_table(gitea_url, repos, kinds):
     installed = load_import_state(gitea_url)
-    rows = []
-    for repo in repos[:MAX_REPOS_SHOWN]:
-        name = repo['full_name']
-        updated = repo['updated_at']
-        entry = installed.get(name)
-        if entry is None:
-            imported_cell = '<span class="muted">not imported</span>'
-        else:
-            imported_at = format_time(entry.get('imported_at')) or 'before import tracking'
-            commit = entry.get('commit')
-            imported_cell = html.escape(imported_at) + (
-                f' <span class="mono muted">{html.escape(commit)}</span>' if commit else '')
-            imported_dt = parse_gitea_time(entry.get('imported_at'))
-            if updated and imported_dt and updated > imported_dt:
-                imported_cell += ' <span class="newer">- Gitea has newer changes</span>'
-        rows.append(
-            f'<tr><td class="mono">{html.escape(name)}</td>'
-            f'<td>{html.escape(format_time(updated))}</td>'
-            f'<td class="mono">{html.escape(repo["default_branch"])}</td>'
-            f'<td>{imported_cell}</td></tr>')
-    more = len(repos) - MAX_REPOS_SHOWN
-    footer = f'<div class="muted" style="margin-top:4px">...and {more} more</div>' if more > 0 else ''
-    return (
-        '<table class="repos"><tr><th>Repo</th><th>Last updated in Gitea</th><th>Default branch</th>'
-        '<th>Imported here</th></tr>' + ''.join(rows) + '</table>' + footer)
+    shown = [r for r in repos if kinds.get(r['full_name']) is not False or r['full_name'] in installed]
+    hidden = [r['full_name'] for r in repos if r not in shown]
+    rows, counts = [], {'new': 0, 'newer': 0, 'current': 0}
+    for repo in shown:
+        status, cell = repo_status(repo, installed.get(repo['full_name']))
+        counts[status] += 1
+        if len(rows) < MAX_REPOS_SHOWN:
+            rows.append(
+                f'<tr><td class="mono">{html.escape(repo["full_name"])}</td>'
+                f'<td>{html.escape(format_time(repo["updated_at"]))}</td>'
+                f'<td class="mono">{html.escape(repo["default_branch"])}</td>'
+                f'<td>{cell}</td></tr>')
+
+    parts = []
+    if counts['current']:
+        parts.append(f'{counts["current"]} up to date')
+    if counts['newer']:
+        parts.append(f'<span class="newer">{counts["newer"]} with newer changes</span> '
+                     '(<b>Update all installed</b>)')
+    if counts['new']:
+        parts.append(f'{counts["new"]} not imported (<b>Install all</b>, or pick one)')
+    text = (f'<div class="counts"><b>{len(shown)} Script Server repo(s)</b>: ' + ', '.join(parts) + '.</div>'
+            if shown else '<div class="counts">No Script Server repos (with a runners/ folder) found.</div>')
+    if rows:
+        more = len(shown) - len(rows)
+        text += ('<table class="repos"><tr><th>Repo</th><th>Last updated in Gitea</th>'
+                 '<th>Default branch</th><th>Imported here</th></tr>' + ''.join(rows) + '</table>')
+        if more > 0:
+            text += f'<div class="muted" style="margin-top:4px">...and {more} more</div>'
+    if hidden:
+        text += ('<details class="hidden-repos"><summary>'
+                 f'{len(hidden)} other repo(s) hidden: no runners/ folder, so nothing for Script Server'
+                 '</summary><span class="mono">' + html.escape(', '.join(sorted(hidden))) + '</span></details>')
+    return text
 
 
 def error_banner(message):
@@ -166,17 +197,17 @@ def main():
     if len(tokens) > 1:
         others = html.escape(', '.join(f'gitea.{k}' for k, _ in tokens if k != key))
         choice_note = (f' It is the most recently set of {len(tokens)} stored tokens and is '
-                       f'pre-selected below - switch to {others} in the Gitea Token field if needed.')
+                       f'pre-selected below - switch to {others} under Advanced, Gitea token, if needed.')
 
     try:
         username = get_authenticated_user(gitea_url, token)
         repos = list_user_repo_details(gitea_url, token)
+        kinds = script_server_repos(gitea_url, token, repos)
         print(
             f'<div class="banner success">Connected to <span class="mono">{html.escape(gitea_url)}'
             f'</span> as <b>{html.escape(username)}</b> using '
-            f'<span class="mono">gitea.{html.escape(key)}</span> - {len(repos)} repo(s) '
-            f'available.{choice_note}'
-            + (repos_table(gitea_url, repos) if repos else '') +
+            f'<span class="mono">gitea.{html.escape(key)}</span>.{choice_note}'
+            + repos_table(gitea_url, repos, kinds) +
             '</div>'
         )
     except GiteaApiError as e:

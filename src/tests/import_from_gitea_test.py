@@ -1,4 +1,4 @@
-"""Import from Gitea 5.4.0: one repo, update all installed, install all. Local git repos stand
+"""Import from Gitea 5.5.0: one repo, update all installed, install all. Local git repos stand
 in for Gitea (file:// URLs); the Gitea API calls are mocked."""
 import importlib
 import io
@@ -149,6 +149,33 @@ class ImportFromGiteaTest(unittest.TestCase):
         with open(os.path.join(self.app, 'scripts', 'music.py')) as f:
             self.assertIn('2.0.0', f.read())
 
+    def test_install_all_leaves_out_repos_gitea_says_have_no_runners(self):
+        kinds = {'me/ss_music': True, 'me/ss_photo': None, 'me/notes': False}
+        with mock.patch('gitea_client.script_server_repos', return_value=kinds), \
+                mock.patch.object(self.module, 'import_repo', wraps=self.module.import_repo) as spy:
+            code, out, _err = self.run_import('--which', 'all', '--apply')
+        self.assertEqual(0, code, out)
+        cloned = sorted(call.args[2] for call in spy.call_args_list)
+        self.assertEqual(['ss_music', 'ss_photo'], cloned)  # None (check failed) is still tried
+        self.assertIn('Not imported, no runners/ folder: me/notes', out)
+
+    def test_installed_repo_is_kept_even_if_gitea_says_no_runners(self):
+        self.run_import('--repo', 'me/ss_music', '--apply')
+        kinds = {'me/ss_music': False, 'me/ss_photo': True, 'me/notes': False}
+        with mock.patch('gitea_client.script_server_repos', return_value=kinds):
+            sources, other = self.module.all_sources(self.url, 'auto', '')
+        self.assertEqual(['ss_music', 'ss_photo'], [r for _o, r, _b, _k in sources])
+        self.assertEqual(['me/notes'], other)
+
+    def test_blank_branch_uses_the_repos_default_branch(self):
+        with mock.patch('gitea_client.default_branch', return_value='main') as default:
+            code, out, _err = self.run_import('--repo', 'me/ss_music', '--branch', '', '--apply')
+        self.assertEqual(0, code, out)
+        default.assert_called_once()
+        self.assertIn("Branch: main (the field was blank", out)
+        key = next(k for k in self.state() if k.endswith('|ss_music'))
+        self.assertEqual('main', self.state()[key]['update_parameters']['branch'])
+
     def test_runner_hides_repo_fields_unless_one(self):
         with open(os.path.join(REPO, 'conf', 'runners', 'import_from_gitea.json')) as f:
             runner = json.load(f)
@@ -156,6 +183,12 @@ class ImportFromGiteaTest(unittest.TestCase):
         self.assertEqual(['one', 'installed', 'all'], params['which']['values'])
         for name in ('repo', 'manual_repo', 'branch'):
             self.assertEqual({'which': 'one'}, params[name]['visible_if'])
+        # The one-tap update button posts these names: keep them
+        self.assertEqual({'token', 'token_key', 'which', 'repo', 'manual_repo', 'branch', 'apply'},
+                         set(params))
+        sections = {s['id'] for s in runner['sections']}
+        self.assertTrue(all(p.get('section') in sections for p in runner['parameters']))
+
 
 
 if __name__ == '__main__':
