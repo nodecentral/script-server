@@ -47,3 +47,47 @@ describe('Test log panel fit content', function () {
         output.destroy();
     });
 });
+
+// 3.7.0: the (i) follows the label's text, not the corner of a wide field
+describe('Test info button placement', function () {
+    function mountField(labelHtml) {
+        return mount(ParameterField, {
+            attachTo: document.body,
+            propsData: {parameter: {name: 'mode', description: 'More about it'}},
+            slots: {default: labelHtml}
+        });
+    }
+
+    it('sits right after a wide field\'s label', async function () {
+        const field = mountField('<div class="button-group-field" style="width: 900px">'
+            + '<span class="button-group-label" style="display: block">What to do</span></div>');
+        field.vm.placeInfo();
+        await field.vm.$nextTick();
+        const button = field.find('.parameter-info-button').element;
+        const left = parseInt(button.style.left, 10);
+        expect(left).toBeGreaterThan(20);
+        expect(left).toBeLessThan(200);
+        field.destroy();
+    });
+
+    it('stays in the corner when there is no label', async function () {
+        const field = mountField('<div class="something-else">x</div>');
+        field.vm.placeInfo();
+        await field.vm.$nextTick();
+        expect(field.find('.parameter-info-button').element.style.left).toBe('');
+        field.destroy();
+    });
+
+    it('opens its popover under the button', async function () {
+        const field = mountField('<div class="button-group-field" style="width: 900px">'
+            + '<span class="button-group-label" style="display: block">What to do</span></div>');
+        field.vm.placeInfo();
+        await field.vm.$nextTick();
+        await field.find('.parameter-info-button').trigger('click');
+        await field.vm.$nextTick();
+        await field.vm.$nextTick();
+        const popover = field.find('.parameter-info-popover').element;
+        expect(parseInt(popover.style.left, 10)).toBeLessThan(200);
+        field.destroy();
+    });
+});

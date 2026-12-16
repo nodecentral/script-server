@@ -3123,6 +3123,18 @@ on a local server, then fixed and screenshotted at 1180×820:
   Execute, "Next: fill in X" and `fold_when_ready` are unchanged.
 - **Hint under buttons**: `.button-group-field (+ .parameter-info-button)
   + .parameter-hint { margin-top: 6px }` in `ParameterField.vue`.
+- **(i) after the label** (`ParameterField.vue`): it was `position:
+  absolute; top: -6px; right: -6px` in the cell, so a full-row field's
+  (i) sat at the far edge of the form. `placeInfo()` finds the label
+  (`.button-group-label`, `.checkbox > span`, `.input-field > label`),
+  measures its text with a `Range` (labels are `transform: scale(0.8)`ed,
+  which `getBoundingClientRect` includes) and sets the button's
+  `left`/`top` right after it, clamped inside the cell; no label keeps
+  the corner. Re-measured on mount, after 350 ms (label transition), on
+  `document.fonts.ready`, on a `ResizeObserver` of the cell and in
+  `updated()` (a no-op when unchanged). The popover opens under the
+  button (`placePopover()`), not at the cell's right edge. No field
+  component changed.
 - **Banner panel fits the banner** (`log_panel.vue` prop `fitContent`,
   set on the preload panel in `script-view.vue`): `flex: 0 1 auto`,
   content up to 70vh; an `html_iframe` banner takes its document's height
@@ -3142,6 +3154,11 @@ on a local server, then fixed and screenshotted at 1180×820:
   form": check the form on the real page.
 - The "form can't start folded" learning is answered by 3.6.0's
   `fold_when_ready` (default on), so no new setting.
+- SCRIPTING.md 2.37.0 also: with a `summary` and a Guide, leave out
+  `description` unless it adds something (`script-view.vue`'s
+  `showDescriptionToggle` shows **More** for it). This repo's 8 runners
+  with both keep theirs: each is a one-line safety note or tip the
+  summary lacks.
 
 **One branch.** 3.5.0/3.6.0 had been built on
 `claude/magical-knuth-vyq10x` while a second session built a different

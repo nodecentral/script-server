@@ -844,7 +844,7 @@ one working. Their runners (`conf/runners/form_demo_*.json` in
 
 | Field | What it does |
 |---|---|
-| `"summary"` | One line under the title. The `description` then folds behind **More**. Without a summary, a description longer than three lines folds anyway. |
+| `"summary"` | One line under the title. The `description` then folds behind **More**. Without a summary, a description longer than three lines folds anyway. **With a summary and a Guide, leave out `description`** unless it says something neither does: otherwise it only adds a **More** link to repeated text. (A server older than 3.3.0 shows the description and no summary, so a runner that must read well there keeps one.) |
 | `"help"` | A Markdown guide, path relative to `working_directory`, ending `.md`: `"help/my_script.md"`. Shows a **Guide** button that opens it over the form. |
 | `"sections"` | `[{"id": "where", "title": "Where to"}, {"id": "adv", "title": "Advanced", "collapsed": true}]`. Headings, in this order. A collapsed one opens with a tap and shows how many fields it holds. |
 | `"fold_on_execute"` | Default `true`: on Execute the form folds to a **Ran with** line of chips, so the output has the screen. `false` keeps it open (for a form you re-run with small changes). |
@@ -857,7 +857,7 @@ one working. Their runners (`conf/runners/form_demo_*.json` in
 |---|---|
 | `"label"` | Text shown on the form. `name` stays the key (`PARAM_<NAME>`, `${name}`), so a label can change without breaking anything. |
 | `"hint"` | A short line under the field, always visible. Keep it to one line. Before 3.7.0 a hint under a `ui.style: "buttons"` row sits hard against the buttons; on such a server put that line in `description` (the (i)) instead. |
-| `"description"` | Now behind an (i) button next to the field (a hover tooltip on a desktop too). Use it for the longer explanation. |
+| `"description"` | Now behind an (i) button next to the field (a hover tooltip on a desktop too). Use it for the longer explanation. From 3.7.0 the (i) sits right after the field's label; before, it sat in the top-right corner of the field's cell, so on a full-row field (a row of buttons on an iPad) it was at the far edge of the form. |
 | `"placeholder"` | Grey example text in an empty text field. It's not a value: use `default` for that. |
 | `"help_anchor"` | The guide tab the (i) popup's **Open in guide** link goes to: the `##` heading, lower case, spaces as `-` (`## How it works` is `how-it-works`). |
 | `"section"` | A section `id` from the runner's `sections`. |

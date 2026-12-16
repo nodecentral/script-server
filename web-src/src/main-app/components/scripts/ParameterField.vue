@@ -5,13 +5,14 @@
             ref="infoButton"
             :aria-expanded="infoOpen ? 'true' : 'false'"
             :aria-label="'About ' + labelText"
+            :style="infoStyle"
             class="parameter-info-button"
             type="button"
             @click="toggleInfo">
       <i class="material-icons">info_outline</i>
     </button>
     <div v-if="parameter.hint" class="parameter-hint">{{ parameter.hint }}</div>
-    <div v-if="infoOpen" ref="popover" class="parameter-info-popover" role="dialog" @keydown.esc="closeInfo">
+    <div v-if="infoOpen" ref="popover" :style="popoverStyle" class="parameter-info-popover" role="dialog" @keydown.esc="closeInfo">
       <div class="parameter-info-title">{{ labelText }}</div>
       <div class="parameter-info-text">{{ parameter.description }}</div>
       <div class="parameter-info-actions">
@@ -40,8 +41,29 @@ export default {
 
   data() {
     return {
-      infoOpen: false
+      infoOpen: false,
+      // 3.7.0: the (i) sits right after the label's text, not in the cell's corner, which for a
+      // full-row field (a row of buttons on an iPad) was the far edge of the form
+      infoStyle: null,
+      popoverStyle: null
     }
+  },
+
+  mounted() {
+    this.placeInfo();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(() => this.placeInfo());
+      this._resizeObserver.observe(this.$el);
+    }
+    // labels animate into place and the font may still be loading: measure again once settled
+    this._placeTimer = setTimeout(() => this.placeInfo(), 350);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => this.placeInfo());
+    }
+  },
+
+  updated() {
+    this.placeInfo();
   },
 
   computed: {
@@ -55,14 +77,77 @@ export default {
 
   beforeDestroy() {
     document.removeEventListener('click', this.outsideClick, true);
+    clearTimeout(this._placeTimer);
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+    }
   },
 
   methods: {
+    findLabel() {
+      const selectors = ['.button-group-label', '.checkbox > span', '.input-field > label'];
+      for (const selector of selectors) {
+        for (const element of this.$el.querySelectorAll(selector)) {
+          if (element.textContent.trim()) {
+            return element;
+          }
+        }
+      }
+      return null;
+    },
+
+    placeInfo() {
+      const button = this.$refs.infoButton;
+      if (!button || !this.$el || this._isDestroyed) {
+        return;
+      }
+
+      const label = this.findLabel();
+      let style = null;
+      if (label) {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const text = range.getBoundingClientRect();
+        const box = this.$el.getBoundingClientRect();
+        if (text.width > 0 && box.width > 0) {
+          const size = button.offsetWidth || 32;
+          const left = Math.max(0, Math.min(text.right - box.left, box.width - size));
+          const top = text.top - box.top + (text.height - size) / 2;
+          style = {left: Math.round(left) + 'px', top: Math.round(top) + 'px', right: 'auto'};
+        }
+      }
+
+      const old = this.infoStyle;
+      const same = (old === style)
+          || (old && style && old.left === style.left && old.top === style.top);
+      if (!same) {
+        this.infoStyle = style;
+      }
+    },
+
+    // the popover opens under the (i), kept inside the field's box
+    placePopover() {
+      const popover = this.$refs.popover;
+      const button = this.$refs.infoButton;
+      if (!popover || !button || !this.infoStyle) {
+        this.popoverStyle = null;
+        return;
+      }
+      const fieldWidth = this.$el.clientWidth;
+      const left = Math.max(0, Math.min(button.offsetLeft - 8, fieldWidth - popover.offsetWidth));
+      this.popoverStyle = {
+        left: Math.round(left) + 'px',
+        right: 'auto',
+        top: Math.round(button.offsetTop + button.offsetHeight - 2) + 'px'
+      };
+    },
+
     toggleInfo() {
       if (this.infoOpen) {
         this.closeInfo();
       } else {
         this.infoOpen = true;
+        this.$nextTick(() => this.placePopover());
         document.addEventListener('click', this.outsideClick, true);
       }
     },

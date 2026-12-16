@@ -19,6 +19,8 @@ Fixes from looking at forms on the iPad:
 - **The banner's grey panel fits the banner.** A one-line banner no longer sits in a tall,
   empty panel before anything has run.
 - **A note under a row of buttons** has a little space now, instead of touching them.
+- **The (i) next to a field sits right after its name**, and its note opens beneath it. On a
+  wide field it used to be at the far edge of the form.
 - **Fixed:** on a Settings tab, the open guide was drawn underneath the form's (i) buttons and
   its Execute bar.
 - Updated scripting guide (SCRIPTING.md 2.37.0): the banner sits under Execute; check a form on
