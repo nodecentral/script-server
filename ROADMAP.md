@@ -723,6 +723,13 @@ change is in this repo:
 
 ## Ideas / Backlog (need more design discussion before committing)
 
+- **Shared read-only Paperless-ngx client (`scripts/shared/paperless_client.py`)** — *Platform
+  file*. Reported 2026-12-16 (medium confidence): ss_document_file_management,
+  ss_finance_management, ss_energy_management and ss_ollama_llm_experience each carry their own
+  Paperless client reading `paperless | URL`/`TOKEN`. Candidate scope: connection from the Secrets
+  Store, paged `get_all`, document text, metadata/checksum, thumbnail, `/documents/<id>/details`
+  links, a short timeout for banners. Needs the four copies compared first; the user's call, and
+  then each repo drops its own (a platform file name can't be reused, see CLAUDE.md).
 - **Encrypted-at-rest secrets store** — *Core-adjacent*. The plaintext categorized store (Secrets
   Manager/Viewer, see Done above) now covers the "manage multiple API keys via the Admin UI, no
   restart" need. What's still open is genuine encryption at rest: no existing vault to build on

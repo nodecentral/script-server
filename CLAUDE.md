@@ -489,7 +489,9 @@ usable response and `scriptExecutionManager.js` shows "Connection error".
 
 Rule (in SCRIPTING.md, with a tested cache helper): keep values scripts to
 a second or two, fetch only what's needed, cache remote answers for a few
-minutes in the temp folder, never cache errors. Since 2.8.0 the Execute
+minutes in the temp folder, never cache errors. Values are stable ids or
+names, never counts or dates (`Birkett Long (39 documents)` was rejected
+on Execute once documents were deleted, 2026-12-16). Since 2.8.0 the Execute
 and Add Schedule model loads run on a worker thread (see Core Changes), so
 a slow helper no longer blocks other requests; Execute itself still waits
 for it.

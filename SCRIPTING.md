@@ -683,9 +683,13 @@ except Exception as e:
     print(f'-- error: {e} --')         # a sentinel, and still exit 0
 ```
 
-- A list's values must still contain the picked value when Execute
-  re-runs the script, so don't put anything that changes by the second
-  (times, counts) into the values themselves.
+- **Values are stable identifiers: a name or an id, nothing that
+  changes.** Execute re-runs the script and rejects a picked value that's
+  no longer in the list, so a value carrying a time, a count or a state
+  (`Birkett Long (39 documents)`) fails as soon as that changes between
+  opening the form and Execute (seen in ss_document_file_management after
+  documents were deleted). Show counts and dates in the banner or a
+  `hint` instead.
 - **A script that changes what its own dropdown lists** (it files the
   ticked items, so they drop off the list) rejects an immediate re-run
   with the same ticks: `has value X, but should be in [...]`. That's
@@ -939,6 +943,21 @@ call, 2026-12-15, after older runners opened with a wall of text):
 `src/tests/runner_text_test.py` in `nodecentral/script-server` checks
 this repo's runners against these limits; copy it if you want the same
 check in yours.
+
+A test that loads your runners with Script Server's own `ConfigModel`
+(to prove they load, as the page would) must give `ProcessInvoker` an
+`EnvVariables`, not a dict: `ProcessInvoker({})` fails with `'dict'
+object has no attribute 'build_env_vars'` as soon as a runner has a
+values or default script.
+
+```python
+from model.script_config import ConfigModel          # Script Server's src/ on sys.path
+from utils.env_utils import EnvVariables
+from utils.process_utils import ProcessInvoker
+
+invoker = ProcessInvoker(EnvVariables(dict(os.environ)))
+model = ConfigModel(config, path, 'test', 'test', False, runners_dir, invoker)
+```
 
 ### Writing a dynamic form
 
@@ -1575,7 +1594,9 @@ and report runners. Its banner says, before anyone fills in the form:
 - the context for this run: when it last ran, how old the newest data
   is, how much is waiting (`4 statements waiting to import`).
 
-Small demos and one-off tools can skip it.
+Start it with a one-line **Ready** / **Not ready** status, then the
+context; a banner that's only a heading isn't worth its space. Small
+demos and one-off tools can skip it.
 
 **Showing the last runs.** A banner can list a script's recent runs and
 link each one to its full output:
