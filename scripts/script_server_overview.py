@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: script_server_overview.py
-# Version: 1.1.1
+# Version: 1.1.2
 # Description: Script Server Overview - the first entry of the Script Server category. What is
 #              set up and what isn't (one tile per area, each step Done / Next / Needs
 #              attention / Not possible yet / Later, every gap linked to what fixes it), what to
@@ -71,7 +71,7 @@ WHEN = [
 GLOSSARY = [
     ('Runner', 'The settings file (conf/runners/name.json) that puts a script in the sidebar with its form.'),
     ('Category, group', 'The two levels of the sidebar: Script Server › Tools · Secrets.'),
-    ('Banner', 'What shows above a script\'s form as soon as it opens (its preload). Here, often the result itself.'),
+    ('Banner', 'What shows under a script\'s Execute button as soon as it opens (its preload). Here, often the result itself.'),
     ('Guide', 'The Guide button at the top of a script: a longer explanation, in tabs.'),
     ('Secret', 'A key, token or address kept in the Secrets Store, never in a script.'),
     ('Placeholder', 'A secret a script asked for that has no value yet ("not set yet").'),

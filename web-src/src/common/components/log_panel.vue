@@ -1,5 +1,5 @@
 <template>
-  <div class="log-panel">
+  <div :class="{'fit-content': fitContent}" class="log-panel">
     <div class="log-panel-shadow"
          v-bind:class="{
              'shadow-top': !atTop && atBottom,
@@ -31,6 +31,12 @@ export default {
     'outputFormat': {
       type: String,
       default: 'terminal'
+    },
+    // 3.7.0: as tall as its content (up to 70% of the screen) instead of filling the page;
+    // used for the banner before anything has run, which is often a line or two
+    'fitContent': {
+      type: Boolean,
+      default: false
     }
   },
   data: function () {
@@ -149,6 +155,16 @@ export default {
       URL.revokeObjectURL(url);
     },
 
+    fitIframe: function (iframe) {
+      const doc = iframe.contentDocument;
+      if (!doc || !doc.documentElement) {
+        return;
+      }
+      const height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+      iframe.style.height = Math.min(height + 4, Math.round(window.innerHeight * 0.7)) + 'px';
+      this.revalidateScroll();
+    },
+
     renderOutputElement: function () {
       if (!this.output || !this.$el) {
         return
@@ -162,6 +178,10 @@ export default {
       terminal.addEventListener('scroll', () => this.recalculateScrollPosition());
       terminal.addEventListener('mousedown', () => this.mouseDown = true);
       terminal.addEventListener('mouseup', () => this.mouseDown = false);
+      if (this.fitContent && (terminal.tagName === 'IFRAME')) {
+        // an iframe has no height of its own: take its document's, once each write has loaded
+        terminal.addEventListener('load', () => this.fitIframe(terminal));
+      }
 
       this.$el.insertBefore(terminal, this.$el.children[0]);
 
@@ -219,6 +239,22 @@ export default {
 
   border: solid 1px var(--separator-color);
   border-radius: 2px;
+}
+
+.log-panel.fit-content {
+  flex: 0 1 auto;
+}
+
+.log-panel.fit-content >>> .log-content {
+  height: auto;
+  max-height: 70vh;
+  padding-bottom: 2.75em; /* room for the copy and download buttons */
+}
+
+.log-panel.fit-content >>> iframe.log-content {
+  height: 120px;
+  padding-bottom: 0;
+  margin-bottom: 2.25em;
 }
 
 .log-panel-shadow {

@@ -1,9 +1,9 @@
 <template>
+  <!-- 3.7.0: the label sits above the field (it used to sit over the upload icon), with a real
+       "Choose file" button and the chosen file's name, or "No file chosen", next to it. -->
   <div :data-error="error" :title="config.description" class="input-field file-upload-field">
-    <a ref="uploadButton" class="btn-icon-flat btn-small waves-effect waves-circle">
-      <i class="material-icons">file_upload</i>
-    </a>
-    <input :id="config.name"
+    <label :for="inputId" class="file-upload-field-label active">{{ fieldLabel }}</label>
+    <input :id="inputId"
            ref="fileField"
            :required="config.required"
            class="validate"
@@ -11,16 +11,25 @@
            @blur="focused = false"
            @change="updateValue"
            @focus="focused = true"/>
-    <label :for="config.name" class="file-upload-field-label" v-bind:class="{ active: (value || focused) }">
-      {{ fieldLabel }}</label>
-    <label :for="config.name" class="file-upload-field-value">{{ valueText }}</label>
-    <label></label>
+    <div :class="{focused, invalid: !!error}" class="file-upload-row">
+      <button ref="uploadButton" class="file-upload-button" type="button" @click="chooseFile">
+        <i class="material-icons">file_upload</i>
+        <span>{{ value ? 'Change file' : 'Choose file' }}</span>
+      </button>
+      <span :class="{empty: !value}" :title="valueText" class="file-upload-field-value">{{ valueText }}</span>
+      <button v-if="value && !config.required" aria-label="Remove the file" class="file-upload-clear"
+              type="button" @click="clearFile">
+        <i class="material-icons">close</i>
+      </button>
+    </div>
   </div>
 </template>
 
 <script>
 import {parameterLabel} from '@/common/utils/parameterLabel';
 import {getFileInputValue, isNull} from '@/common/utils/common';
+
+let nextId = 0;
 
 export default {
   props: {
@@ -31,7 +40,8 @@ export default {
   data: function () {
     return {
       error: '',
-      focused: false
+      focused: false,
+      inputId: 'file-upload-' + (nextId++)
     }
   },
 
@@ -42,7 +52,7 @@ export default {
 
     valueText() {
       if (isNull(this.value)) {
-        return '';
+        return 'No file chosen';
       }
 
       return this.value.name;
@@ -51,15 +61,18 @@ export default {
 
   mounted: function () {
     this.updateValue();
-
-    var uploadButton = this.$refs.uploadButton;
-    var fileField = this.$refs.fileField;
-    uploadButton.onclick = function () {
-      fileField.click();
-    };
   },
 
   methods: {
+    chooseFile() {
+      this.$refs.fileField.click();
+    },
+
+    clearFile() {
+      this.$refs.fileField.value = '';
+      this.updateValue();
+    },
+
     updateValue() {
       const fileField = this.$refs.fileField;
       let value = getFileInputValue(fileField)
@@ -91,55 +104,79 @@ input[type=file] {
   opacity: 0;
 }
 
-.btn-icon-flat {
-  position: absolute;
-  top: 0.5em;
-  right: 0;
-  z-index: 1;
+/* the error line ("required") goes under the row, as for a text field */
+.file-upload-field:after {
+  top: calc(100% + 2px);
+  left: 0.1em;
 }
 
-.btn-icon-flat > i {
-  clip-path: inset(0 0 14px 0);
+.file-upload-field-label {
+  pointer-events: none;
 }
 
-label {
-  cursor: pointer;
+.file-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 3rem;
+  border-bottom: 1px solid var(--font-color-medium);
 }
 
-.file-upload-field-value {
-  position: static;
-  display: inline-block;
-  width: calc(100% - 24px);
-  padding-right: 24px;
-  box-sizing: content-box;
-
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-
-  /* same as text field */
-  border-bottom: 1px solid var(--font-color-medium);;
-  height: 3rem;
-  line-height: 3rem;
-  font-size: 16px;
-  top: auto;
-  left: auto;
-  color: inherit;
-  transform: none;
-}
-
-input[type="file"]:focus + * + .file-upload-field-value {
-  border-bottom: 1px solid var(--primary-color);
+.file-upload-row.focused {
+  border-bottom-color: var(--primary-color);
   box-shadow: 0 1px 0 0 var(--primary-color);
 }
 
-input[type="file"]:focus + .file-upload-field-label {
-  color: var(--primary-color);
+.file-upload-row.invalid {
+  border-bottom-color: #e51c23;
+  box-shadow: 0 1px 0 0 #e51c23;
 }
 
-input[type="file"]:invalid + * + .file-upload-field-value {
-  border-bottom: 1px solid #e51c23;
-  box-shadow: 0 1px 0 0 #e51c23;
+.file-upload-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--primary-color);
+  border-radius: 16px;
+  background: none;
+  color: var(--primary-color);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.file-upload-button i {
+  font-size: 18px;
+}
+
+.file-upload-field-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1rem;
+  color: var(--font-color-main);
+}
+
+.file-upload-field-value.empty {
+  color: var(--font-color-disabled);
+}
+
+.file-upload-clear {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--font-color-medium);
+  cursor: pointer;
+}
+
+.file-upload-clear i {
+  font-size: 18px;
 }
 </style>

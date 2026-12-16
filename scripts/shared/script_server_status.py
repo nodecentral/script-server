@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: shared/script_server_status.py
-# Version: 1.2.0
+# Version: 1.2.1
 # Description: Works out the state of Script Server's own category for the Script Server
 #              Overview, one tile per area (Secrets, Notifications, Storage, Scripts,
 #              Dependencies, Settings), each step marked Done / Next / Needs attention /
@@ -220,11 +220,18 @@ def _script_file(command, working_directory=''):
     if not (word.startswith('/') or re.search(r'\.(py|sh|lua|pl|rb|js|md)$', word)):
         return None
     if os.path.isabs(word):
-        return word
-    base = working_directory or APP
+        return _in_app(word)
+    base = _in_app(working_directory) if working_directory else APP
     if not os.path.isabs(base):
         base = app_path(base)
     return os.path.join(base, word)
+
+
+def _in_app(path):
+    """Runners name /app/...; read it under APP, so a relocated root (tests) checks its own files."""
+    if APP != '/app' and (path == '/app' or path.startswith('/app/')):
+        return APP + path[len('/app'):]
+    return path
 
 
 def runner_file_check():

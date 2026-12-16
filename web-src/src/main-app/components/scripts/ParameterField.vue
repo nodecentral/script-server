@@ -1,5 +1,5 @@
 <template>
-  <div :class="{appeared, 'has-info': hasInfo}" class="parameter-field">
+  <div :class="{appeared, 'has-info': hasInfo, 'quiet-required': quietRequired}" class="parameter-field">
     <slot/>
     <button v-if="hasInfo"
             ref="infoButton"
@@ -33,7 +33,9 @@ export default {
   props: {
     parameter: Object,
     appeared: Boolean,
-    hasGuide: Boolean
+    hasGuide: Boolean,
+    // 3.7.0: required but untouched: don't show "required" in red yet (the label's * says it)
+    quietRequired: Boolean
   },
 
   data() {
@@ -137,6 +139,29 @@ export default {
   color: var(--font-color-medium);
   margin-top: -2px;
   margin-bottom: 6px;
+}
+
+/* 3.7.0: a row of buttons has no space under it (a text input keeps room for its error line),
+   so the -2px that suits a text field jammed the hint against the buttons */
+.button-group-field + .parameter-info-button + .parameter-hint,
+.button-group-field + .parameter-hint {
+  margin-top: 6px;
+}
+
+.parameter-field.quiet-required >>> .input-field:after {
+  visibility: hidden;
+}
+
+.parameter-field.quiet-required >>> input:invalid:not(:focus),
+.parameter-field.quiet-required >>> input.invalid:not(:focus),
+.parameter-field.quiet-required >>> textarea:invalid:not(:focus) {
+  border-bottom: 1px solid var(--font-color-medium);
+  box-shadow: none;
+}
+
+.parameter-field.quiet-required >>> .file-upload-row.invalid:not(.focused) {
+  border-bottom-color: var(--font-color-medium);
+  box-shadow: none;
 }
 
 .parameter-info-popover {

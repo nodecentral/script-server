@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.36.0
-Last updated: 2026-12-15
+Version: 2.37.0
+Last updated: 2026-12-16
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -523,6 +523,14 @@ column unless its `ui.width_weight` says more, capped at what fits, so
 `{"type": "new_line"}`, `{"type": "line"}` for a rule above, or
 `{"title": "Advanced"}` for a heading. `multiline_text` is always full
 width. Long lists (merchants, paths) are much easier to read full width:
+- **Before Script Server 3.7.0, `width_weight` widened the cell, not the
+  input:** text fields and dropdowns stayed about 225px wide whatever the
+  weight, cutting off long dropdown labels and placeholders. From 3.7.0
+  the input fills its cell. For both: keep list labels short (about 25
+  characters), put the detail in `hint`, and use `multiline_text` for
+  anything typed at length.
+- From 3.7.0 a `file_upload` takes two columns unless its `width_weight`
+  says otherwise (buttons take three), so the file name fits.
 
 ```json
 {"name": "Merchants", "type": "multiselect", "values": {"script": "..."},
@@ -848,13 +856,14 @@ one working. Their runners (`conf/runners/form_demo_*.json` in
 | Field | What it does |
 |---|---|
 | `"label"` | Text shown on the form. `name` stays the key (`PARAM_<NAME>`, `${name}`), so a label can change without breaking anything. |
-| `"hint"` | A short line under the field, always visible. Keep it to one line. |
+| `"hint"` | A short line under the field, always visible. Keep it to one line. Before 3.7.0 a hint under a `ui.style: "buttons"` row sits hard against the buttons; on such a server put that line in `description` (the (i)) instead. |
 | `"description"` | Now behind an (i) button next to the field (a hover tooltip on a desktop too). Use it for the longer explanation. |
 | `"placeholder"` | Grey example text in an empty text field. It's not a value: use `default` for that. |
 | `"help_anchor"` | The guide tab the (i) popup's **Open in guide** link goes to: the `##` heading, lower case, spaces as `-` (`## How it works` is `how-it-works`). |
 | `"section"` | A section `id` from the runner's `sections`. |
 | `"visible_if"` | When the field is shown at all (below). |
-| `"ui": {"style": "buttons"}` | A `list` drawn as a row of buttons. Use it for two to five short choices. |
+| `"ui": {"style": "buttons"}` | A `list` drawn as a row of buttons. Use it for two to five short choices. It works with a values script too, so the choices can follow the state. |
+| `"required"` | The label gets a `*`. Before 3.7.0 the field showed a red **required** as soon as the page opened, which read as an error on arrival; from 3.7.0 that shows only once the user has left the field empty or pressed Execute. If the runner must look right on an older server, don't make the main typed field `required`: check it in the script with a friendly message. |
 
 ### `visible_if`
 
@@ -938,6 +947,12 @@ check in yours.
 2. Show each next field only when the answer before it needs it.
 3. Put rarely used options (debug, retries) in a collapsed `Advanced`
    section rather than hiding them with a rule.
+   **Leave the leading questions outside any section**: their labels
+   already ask the question. Fields without a section are drawn at the
+   top with no heading, and a section whose fields are all hidden shows
+   no heading. Use sections only for groups that need a title, chiefly
+   the collapsed `Advanced`, and never give a section the same words as
+   its first field's label (the question then shows twice).
 4. Give every field a `label`. Put the one line a user needs in `hint`,
    and anything longer in `description` or the guide.
 5. Have the script print what it received, or at least the choice it
@@ -949,6 +964,20 @@ check in yours.
    keeps the form open, which is right: the user has to answer it. A
    field only some actions need goes behind `visible_if`, so it doesn't
    keep the form open for the others.
+7. **Check the form on the real page before calling it done.** JSON
+   checks and a clean load prove the runner works, not that the form
+   reads well: forms that passed both have looked poor on the iPad. Either
+   ask the user for an iPad screenshot, or run Script Server locally and
+   screenshot it at iPad size:
+   ```bash
+   cd web-src && npm install && NODE_OPTIONS=--openssl-legacy-provider npm run build
+   cd .. && python3 launcher.py   # needs conf/conf.json (port, "admin_users": ["*"]) and conf/logging.json
+   ```
+   then open `http://localhost:<port>/#/<Runner%20Name>` at 1180×820
+   (iPad landscape) and 744×1133 (iPad Mini portrait), with a browser
+   or Playwright. Check: nothing cut off, nothing overlapping, the banner
+   says the right thing, and the form opens as you meant (open, or
+   folded when ready).
 
 -----
 
@@ -1039,6 +1068,12 @@ browser; the script receives the path of the saved copy.
   `server_file` parameter (above). No size limit, and the file stays.
 - Say the limit in the parameter's `description`, so a refused upload
   isn't a mystery.
+- **Before Script Server 3.7.0 the field looks broken on an iPad:** its
+  label is drawn over the small upload icon, there's no "Choose file"
+  button, and nothing shows until a file is picked. Keep the `label`
+  short and put what to pick in `hint` (`CSV or PDF, up to 10 MB`). From
+  3.7.0 the label sits above, with a **Choose file** button and the file
+  name (or "No file chosen") beside it.
 
 -----
 
@@ -1467,8 +1502,13 @@ Python) at the point you build the markup.
 
 ## Preload Scripts — Info Banner Before the Form
 
-A runner can show a banner above the parameter form via a separate
-command run the moment the page opens — before any parameter is set:
+A runner can show a banner on the script's page via a separate
+command run the moment the page opens — before any parameter is set.
+**The banner is drawn under the Execute button, not above the form**, so
+in a banner, a guide or an error message call it "below" or "under
+Execute", never "above". (Script Server 3.7.0+ sizes its panel to the
+banner when nothing has run yet; before that a short banner sat in a tall
+grey panel.)
 
 ```json
 {
@@ -1536,6 +1576,25 @@ and report runners. Its banner says, before anyone fills in the form:
   is, how much is waiting (`4 statements waiting to import`).
 
 Small demos and one-off tools can skip it.
+
+**Showing the last runs.** A banner can list a script's recent runs and
+link each one to its full output:
+- Every run gets an `EXECUTION_ID` environment variable (unless one of
+  your fields already uses that name).
+- `/#/history/<id>` opens that run's saved output; from an `html_iframe`
+  banner use `<a href="/#/history/<id>" target="_top">`.
+- The run logs are `/app/logs/processes/*.log`. Each starts with a
+  header of `key:value` lines, ending at `>>>>>  OUTPUT STARTED <<<<<`:
+  `id`, `user_name`, `script` (the runner's name), `start_time` (epoch
+  milliseconds), `command` and `output_format`, plus `exit_code` once the
+  run has finished (none while it's running, so show it as in progress,
+  not failed). Read only the header, and only your own script's logs.
+- `command` includes `--flag` values (secret ones masked) but not values
+  passed only as `PARAM_X` environment variables. So a script that wants
+  to show what each run was asked saves that itself, under
+  `/app/data/<subject>/`, keyed by `EXECUTION_ID`.
+- Examples: `shared/llm_history.py` in ss_ollama_llm_experience, and
+  `script_server_status.run_history()` in this repo.
 
 **A script with few or no fields runs itself in its preload, so nobody
 has to press Execute.** When a script only reads and reports (a

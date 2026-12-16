@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
-Version: 2.5.0
-Last updated: 2026-12-15
+Version: 2.6.0
+Last updated: 2026-12-16
 
 ## Platform Overview
 
@@ -370,7 +370,10 @@ script types: `.py`, `.lua`, `.sh`.
 - **Field width:** `"ui": {"width_weight": N}` (`ParameterModel.ui_width_weight`).
   `script-parameters-view.vue` makes `floor(width / 200px)` grid columns
   and spans a field `min(N, columns)`, so 10 is a full row;
-  `multiline_text` is always full width. `"separator_before"`:
+  `multiline_text` is always full width. Before 3.7.0 the input inside
+  the cell stayed ~225px whatever N (materialize's `.input-field.inline`
+  is `inline-block`); from 3.7.0 it fills the cell, and a `file_upload`
+  spans 2 by default (buttons 3). `"separator_before"`:
   `{"type": "new_line"}`, `{"type": "line"}` or `{"title": ...}`
   (`_read_ui_separator`, `ParameterSeparator.vue`).
 
@@ -715,6 +718,9 @@ browser; the script receives the path of the saved copy.
   `server_file` parameter (above). No size limit, and the file stays.
 - Say the limit in the parameter's `description`, so a refused upload
   isn't a mystery.
+- Before 3.7.0 the field looked broken on an iPad (label over the icon,
+  no button, nothing shown until a file was picked); see Core Changes,
+  v3.7.0. For older servers: a short `label`, and what to pick in `hint`.
 
 -----
 
@@ -1670,7 +1676,10 @@ links, but don't rely on that alone — escape at the point you build the markup
 
 ## Preload Scripts — Info Banner Before the Form
 
-A runner can show a banner ABOVE the parameter form, populated by running a
+A runner can show a banner on the script's page — drawn **under the Execute
+button**, not above the form (`script-view.vue`: the preload `LogPanel` comes
+after `.actions-panel`), so scripts and guides call it "below" or "under
+Execute" — populated by running a
 separate command/script the moment the page opens — before any parameter is
 set or Run is clicked. Good for precondition checks, warnings, or context that
 would otherwise bloat the `description` field.
@@ -1782,6 +1791,20 @@ of the bare command). So only read-only scripts, falling back to their
 own defaults (matching the runner's), a few seconds at most (else show a
 copy saved by Execute, with its age), and never one that writes,
 imports, notifies or calls a paid API.
+
+**Showing the last runs** (from ss_ollama_llm_experience, 2026-12-16,
+source-checked here). `executor._build_env_variables` sets
+`EXECUTION_ID` unless a parameter already uses that env name, and the
+main-app router's `/history/:executionId` (`executions-log-page`) shows
+that run, so a banner can link `/#/history/<id>` (`target="_top"`).
+`ExecutionLoggingService.start_logging` writes the header `id`,
+`user_name`, `user_id`, `script`, `start_time` (ms), `command` (from
+`get_secure_command`, so secure values masked) and `output_format`;
+`_write_post_execution_info` adds `exit_code` at the end. Values passed
+only as `PARAM_` env variables aren't in it, so a script that wants
+"what was asked" saves it itself, keyed by `EXECUTION_ID`. SCRIPTING.md
+"Showing the last runs"; `script_server_status.run_history()` reads the
+same headers.
 
 -----
 
@@ -3073,6 +3096,60 @@ script_checks). All 27 runners and their scripts bumped together.
   package installed from its tile.
 
 **Still needs** the user's check on the NAS against the real Gitea.
+
+### 2026-12-16 — v3.7.0: form fixes from iPad feedback; one branch from now on
+
+Learnings fed back from sibling repos (local 3.4.0 builds and the user's
+iPad screenshots), each reproduced first on 3.6.0 with a test-only runner
+on a local server, then fixed and screenshotted at 1180×820:
+- **Upload field** (`common/components/file_upload.vue`, rewritten): the
+  label was drawn over the upload icon, with no visible button and nothing
+  shown until a file was picked. Now the label sits above (as for every
+  field), a **Choose file** / **Change file** button, the file name or
+  "No file chosen", and a clear (×) on optional fields. The error line
+  goes under the row (`.file-upload-field:after` in the parameters view).
+  Ids are unique per instance (`file-upload-N`), not the parameter name.
+- **Inputs fill their cell** (`script-parameters-view.vue`):
+  `.input-field.parameter.inline { display: block; width: 100% }`.
+  Measured: a `width_weight` 10 text field went from 225px to 1076px.
+  `file_upload` spans 2 by default.
+- **"required" only after touching** (`script-parameters-view.vue`,
+  `ParameterField.vue`, `script-view.vue`): `touchedFields` (native
+  `focusout`/`change` on the field's wrapper) and `errorsRevealed` (set
+  by `validatePreExecution` failing, through `revealErrors()`), both reset
+  when another script opens. Until then a field whose only error is
+  `required` gets `.quiet-required`, which hides the red text and
+  underline (not while focused). The error still reaches the store, so
+  Execute, "Next: fill in X" and `fold_when_ready` are unchanged.
+- **Hint under buttons**: `.button-group-field (+ .parameter-info-button)
+  + .parameter-hint { margin-top: 6px }` in `ParameterField.vue`.
+- **Banner panel fits the banner** (`log_panel.vue` prop `fitContent`,
+  set on the preload panel in `script-view.vue`): `flex: 0 1 auto`,
+  content up to 70vh; an `html_iframe` banner takes its document's height
+  on each `load`. The run output panel is unchanged.
+- **Settings tab guide** (`SettingsScriptPage.vue`): `.settings-script-content`
+  gets `position: relative; z-index: 0`. The guide panel lives in the
+  header's `z-index: 1` context, and the form's (i) buttons and Execute
+  bar painted over it (found 2026-12-16 on the unmerged 3.5.0 branch).
+- `script_server_status.py` 1.2.1: `_in_app()` reads a runner's `/app/...`
+  paths under `SCRIPT_SERVER_APP_ROOT`, so
+  `test_every_shipped_runner_has_its_files` no longer needs a real `/app`
+  (it failed for every runner without one).
+- Docs: the banner is under Execute (this file, SCRIPTING.md, Script
+  Server Overview's glossary and guide); SCRIPTING.md 2.37.0 adds width,
+  upload, `required`, sections and hint-under-buttons notes for older
+  servers, "Showing the last runs", and step 7 of "Writing a dynamic
+  form": check the form on the real page.
+- The "form can't start folded" learning is answered by 3.6.0's
+  `fold_when_ready` (default on), so no new setting.
+
+**One branch.** 3.5.0/3.6.0 had been built on
+`claude/magical-knuth-vyq10x` while a second session built a different
+3.5.0 (`fold_on_load`, its own guides) on `claude/busy-tesla-k9yrai`,
+both from 3.4.0. The second was dropped; its pieces 3.6.0 lacked are
+above. From now on (the user's call): one working branch, built and
+checked (tests, build, a local server, screenshots) before it's merged
+to `master`.
 
 ## Upstream Sync Status
 

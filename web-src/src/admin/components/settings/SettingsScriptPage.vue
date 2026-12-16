@@ -133,6 +133,10 @@ export default {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* its own stacking context, below the header: the guide panel lives inside the header
+     (z-index 1), and without this the form's (i) buttons and Execute bar painted over it */
+  position: relative;
+  z-index: 0;
 }
 
 .settings-native-page {

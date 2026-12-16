@@ -22,7 +22,7 @@ On a new install, work down the Overview's **Next actions**. The usual first ste
 1. **Admin access.** If there's no cog at the top of the sidebar, only the NAS itself is an admin. Add `"access": {"admin_users": ["*"]}` to `conf/conf.json` and restart the container.
 2. **Folders.** The Overview's Storage tile should say *conf, scripts, data and logs are all on the NAS*. If not, add the missing bind mounts to the compose file. Anything not mounted is lost when the container is recreated.
 3. **Gitea.** In **Settings › Secrets Manager**, set `gitea | URL` and a token, then use **Settings › Import from Gitea** with *Install all* to bring in every repo of scripts at once.
-4. **Secrets.** Open each imported script once: a script that needs a secret puts a *not set yet* entry in Secrets Manager. Secrets Manager opens on those; pick each one and type its value, then press **Test** next to each product in the list above the form.
+4. **Secrets.** Open each imported script once: a script that needs a secret puts a *not set yet* entry in Secrets Manager. Secrets Manager opens on those; pick each one and type its value, then press **Test** on each product to check its key works.
 5. **Alerts.** Set up Pushover, Prowl or email, and send a test from **Send Notification**. When you schedule a script, set *If a run fails* so you hear about it.
 6. **A first backup** with **Backup**, after setting `backup | PASSWORD` so it's encrypted.
 7. **Services.** Run **Service Health**, then schedule it hourly with Alert on.
@@ -100,7 +100,7 @@ Examples that change nothing, kept to show what a script can do:
 
 - **Runner:** the settings file (`conf/runners/<name>.json`) that puts a script in the sidebar with its form.
 - **Category, group:** the two levels of the sidebar, for example *Script Server › Tools · Secrets*. A group named **Overview** is always first.
-- **Banner:** what shows above a script's form as soon as it opens (its *preload*). For a script that only reports, the banner is the result itself.
+- **Banner:** what shows on a script's page, under the Execute button, as soon as it opens (its *preload*). For a script that only reports, the banner is the result itself.
 - **Guide:** the **Guide** button at the top of a script: a longer explanation, in tabs, like this one.
 - **Secret:** a key, token or address kept in the Secrets Store, never in a script.
 - **Not set yet:** a secret a script asked for that has no value. Pick it in Secrets Manager and type the value.

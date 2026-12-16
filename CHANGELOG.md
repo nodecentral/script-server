@@ -4,6 +4,27 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.7.0 — 2026-12-16
+
+Fixes from looking at forms on the iPad:
+
+- **Uploading a file looks like it should.** The field's name sits above it, with a
+  **Choose file** button and the chosen file's name, or "No file chosen", next to it, and an ×
+  to remove it. Before, the name was drawn over a small icon and nothing showed until a file was
+  picked.
+- **Fields use their full width.** A text box or dropdown set wide on the form is now wide
+  itself, so long choices and example text aren't cut off.
+- **No red "required" on arrival.** A required field shows a * by its name, and says
+  "required" only once you've left it empty or pressed Execute.
+- **The banner's grey panel fits the banner.** A one-line banner no longer sits in a tall,
+  empty panel before anything has run.
+- **A note under a row of buttons** has a little space now, instead of touching them.
+- **Fixed:** on a Settings tab, the open guide was drawn underneath the form's (i) buttons and
+  its Execute bar.
+- Updated scripting guide (SCRIPTING.md 2.37.0): the banner sits under Execute; check a form on
+  the real page before calling it done; keep list labels short; sections only where a title
+  helps; how a banner can list a script's last runs, each linked to its output.
+
 ## 3.6.0 — 2026-12-15
 
 (3.5.1 was never built; its changes are included here.)

@@ -125,7 +125,8 @@ class Scripts(FakeApp):
 
     def test_inline_banner_commands_are_not_files(self):
         self.assertIsNone(status._script_file("echo 'run confirm_gate.lua'"))
-        self.assertEqual('/app/scripts/x.py', status._script_file('python3 -u /app/scripts/x.py --preload'))
+        self.assertEqual(os.path.join(self.app, 'scripts', 'x.py'),
+                         status._script_file('python3 -u /app/scripts/x.py --preload'))
 
     def test_lua_check_summary_drives_its_step(self):
         self.assertIn('Lua scripts not checked yet', self.steps(status.scripts_tile()))

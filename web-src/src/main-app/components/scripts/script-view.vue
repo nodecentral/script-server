@@ -58,6 +58,7 @@
     <LogPanel v-show="showLog && !hasErrors && !hideExecutionControls" ref="logPanel" :outputFormat="outputFormat"/>
     <LogPanel v-if="preloadOutput && (!preloadCollapsed || preloadOpen) && !showLog && !hasErrors && !hideExecutionControls"
               ref="preloadOutputPanel"
+              fit-content
               :output-format="preloadOutputFormat"/>
     <div v-if="hasErrors" v-show="!hideExecutionControls" class="validation-panel">
       <h6 class="header">Validation failed. Errors list:</h6>
@@ -410,6 +411,10 @@ export default {
         forEachKeyValue(errors, (paramName, error) => {
           this.shownErrors.push((labels[paramName] || paramName) + ': ' + error);
         });
+        // fields untouched so far now show their "required" too
+        if (this.$refs.parametersView && this.$refs.parametersView.revealErrors) {
+          this.$refs.parametersView.revealErrors();
+        }
         return false;
       }
 

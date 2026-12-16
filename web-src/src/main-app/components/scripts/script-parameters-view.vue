@@ -30,7 +30,10 @@
           :data-parameter="item.parameter.name"
           :has-guide="hasGuide"
           :parameter="item.parameter"
-          :style="getGridCellStyle(item.parameter)">
+          :quiet-required="isQuietRequired(item.parameter)"
+          :style="getGridCellStyle(item.parameter)"
+          @change.native="markFieldTouched(item.parameter.name)"
+          @focusout.native="markFieldTouched(item.parameter.name)">
         <component
             :is="getComponentType(item.parameter)"
             :class="{'inline': isInline(item.parameter)}"
@@ -68,7 +71,11 @@ export default {
       gridColumns: 7,
       // fields that just appeared because of a choice above them (briefly highlighted)
       appeared: [],
-      sectionOpenState: {}
+      sectionOpenState: {},
+      // 3.7.0: a required field's "required" stays quiet until the user has been in the field
+      // and left it, or pressed Execute (revealErrors); red on arrival read as an error
+      touchedFields: [],
+      errorsRevealed: false
     }
   },
 
@@ -135,6 +142,7 @@ export default {
       return items;
     },
     ...mapState('scriptSetup', {
+      parameterErrors: 'errors',
       parameterValues: 'parameterValues',
       forcedValueParameters: 'forcedValueParameters'
     })
@@ -166,6 +174,8 @@ export default {
     'scriptConfig.name'() {
       this.sectionOpenState = {};
       this.appeared = [];
+      this.touchedFields = [];
+      this.errorsRevealed = false;
     }
   },
 
@@ -221,6 +231,22 @@ export default {
       return parameter.type !== 'multiline_text'
     },
 
+    isQuietRequired(parameter) {
+      return !this.errorsRevealed
+          && !this.touchedFields.includes(parameter.name)
+          && ((this.parameterErrors || {})[parameter.name] === 'required');
+    },
+
+    markFieldTouched(name) {
+      if (!this.touchedFields.includes(name)) {
+        this.touchedFields.push(name);
+      }
+    },
+
+    revealErrors() {
+      this.errorsRevealed = true;
+    },
+
     handleError(parameter, error) {
       this.setParameterErrorInStore({parameterName: parameter.name, errorMessage: error})
     },
@@ -261,6 +287,10 @@ export default {
         if (!widthWeight && (parameter.ui?.style === 'buttons')) {
           widthWeight = 3;
         }
+        // 3.7.0: room for the Choose file button and the file's name
+        if (!widthWeight && (parameter.type === 'file_upload')) {
+          widthWeight = 2;
+        }
         if (widthWeight) {
           styles.push('grid-column-end: span ' + Math.min(widthWeight, this.gridColumns))
         }
@@ -300,9 +330,15 @@ export default {
   margin-left: 0;
 }
 
+/* 3.7.0: a field fills its grid cell, so width_weight widens the input, not just the cell
+   (materialize's .input-field.inline is inline-block and shrank every input to ~225px) */
+.script-parameters-panel >>> .input-field.parameter.inline {
+  display: block;
+  width: 100%;
+}
+
 .script-parameters-panel >>> .parameter input,
-.script-parameters-panel >>> .parameter textarea,
-.script-parameters-panel >>> .parameter .file-upload-field-value {
+.script-parameters-panel >>> .parameter textarea {
   margin: 0;
 
   font-size: 1rem;
@@ -383,9 +419,8 @@ export default {
   left: 0.1em;
 }
 
-.script-parameters-panel >>> .file-upload-field .btn-icon-flat {
-  top: -7px;
-  right: -4px;
+.script-parameters-panel >>> .file-upload-field:after {
+  top: calc(100% + 2px);
 }
 
 .script-parameters-panel >>> .dropdown-content {
