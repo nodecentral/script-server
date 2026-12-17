@@ -247,6 +247,12 @@ export default {
       this.errorsRevealed = true;
     },
 
+    // Clear form: "required" is quiet again until a field is left or Execute pressed
+    resetFeedback() {
+      this.touchedFields = [];
+      this.errorsRevealed = false;
+    },
+
     handleError(parameter, error) {
       this.setParameterErrorInStore({parameterName: parameter.name, errorMessage: error})
     },

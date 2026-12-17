@@ -2,7 +2,9 @@
 import functools
 import json
 import logging.config
+import threading
 import uuid
+from collections import deque
 from concurrent.futures.thread import ThreadPoolExecutor
 
 import tornado.concurrent
@@ -28,6 +30,34 @@ LOGGER = logging.getLogger('web.script_config_socket')
 active_config_models = {}
 
 
+class ParameterUpdateQueue:
+    """The order of a form's queued tasks, so an update can see it was superseded.
+
+    Each tick of a multiselect is sent at once, and every field whose values or default
+    use it re-runs its script, one task at a time. When the very next queued task sets the
+    same field again, this one would only be overwritten, so it can be skipped. Tasks for
+    other fields are never skipped and keep their order (3.7.0)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._queue = deque()
+
+    def add(self, key):
+        token = object()
+        with self._lock:
+            self._queue.append((key, token))
+        return token
+
+    def take(self, token):
+        """Call as the task starts. True if the next queued task sets the same field."""
+        with self._lock:
+            while self._queue:
+                key, queued_token = self._queue.popleft()
+                if queued_token is token:
+                    return key is not None and bool(self._queue) and self._queue[0][0] == key
+            return False
+
+
 class ScriptConfigSocket(tornado.websocket.WebSocketHandler):
     user: User
     config_mode: ConfigModel
@@ -47,6 +77,7 @@ class ScriptConfigSocket(tornado.websocket.WebSocketHandler):
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='-model-' + self.config_id)
         self._parameter_events_queue = []
         self._latest_client_state_version = None
+        self._update_queue = ParameterUpdateQueue()
 
     @check_authorization
     @inject_user
@@ -81,7 +112,7 @@ class ScriptConfigSocket(tornado.websocket.WebSocketHandler):
                     if result.exception():
                         LOGGER.exception(f'Failed to set parameter {param} value', exc_info=result.exception())
 
-                future = self._start_task(set_parameter_func)
+                future = self._start_task(set_parameter_func, skip_key=param)
                 future.add_done_callback(handle_future_exception)
 
                 return
@@ -111,10 +142,18 @@ class ScriptConfigSocket(tornado.websocket.WebSocketHandler):
         except:
             LOGGER.exception('Failed to process message ' + text)
 
-    def _start_task(self, func):
+    def _start_task(self, func, skip_key=None):
+        token = self._update_queue.add(skip_key)
+
+        def run():
+            if self._update_queue.take(token):
+                LOGGER.debug(f'Skipped a superseded value of {skip_key}')
+                return None
+            return func()
+
         future = tornado.ioloop.IOLoop.current().run_in_executor(
             executor=self._executor,
-            func=func)
+            func=run)
 
         return future
 

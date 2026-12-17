@@ -523,6 +523,13 @@ change is in this repo:
      despite being used and previously flagged as a learning - both patterns documented together
      now. `SCRIPTING.md` -> 1.11.0.
 
+- **3.7.0: skip superseded form updates, and Clear form** — from ss_banking_management and
+  another sibling repo, 2026-12-17. The server skips a waiting form change when a newer one for
+  the same field is right behind it (six quick multiselect ticks against a 2 s script: 12 s on
+  3.6.0, 2.1 s now, same final values). Every runner with fields has a **Clear form** button next
+  to Execute, and `"clear_after_execute": true` reloads the form when a run ends. Details in
+  CLAUDE.md, Core Changes, 3.7.0.
+
 ## In Progress
 
 - **Done 2026-11-12:** `check_script_permissions` retired (each `ss_*` repo deletes it);
@@ -723,13 +730,6 @@ change is in this repo:
 
 ## Ideas / Backlog (need more design discussion before committing)
 
-- **Skip superseded form updates (multiselect ticks)** — *Core change*. Reported 2026-12-17 from
-  ss_banking_management: each tick re-runs every dependent values/default script, queued one at a
-  time per form (`ScriptConfigSocket`'s single-worker executor; the page sends each change at once).
-  Either skip a queued `parameterValue` when a newer one for the same field is already waiting
-  (`clientStateVersion` is already sent), or debounce multiselect sends ~300 ms in
-  `scriptConfig.js`. Removes the tick multiplier for every runner. Not built; needs a check that the
-  page still settles on the right values and versions.
 - **Shared read-only Paperless-ngx client (`scripts/shared/paperless_client.py`)** — *Platform
   file*. Reported 2026-12-16 (medium confidence): ss_document_file_management,
   ss_finance_management, ss_energy_management and ss_ollama_llm_experience each carry their own
@@ -737,6 +737,9 @@ change is in this repo:
   Store, paged `get_all`, document text, metadata/checksum, thumbnail, `/documents/<id>/details`
   links, a short timeout for banners. Needs the four copies compared first; the user's call, and
   then each repo drops its own (a platform file name can't be reused, see CLAUDE.md).
+  Not built in 3.7.0: this repo's session can't read those four repos, so the copies can't be
+  compared from here. Next step: have each repo's session list what its client does (functions,
+  endpoints, timeouts), then design the shared one here.
 - **Encrypted-at-rest secrets store** — *Core-adjacent*. The plaintext categorized store (Secrets
   Manager/Viewer, see Done above) now covers the "manage multiple API keys via the Admin UI, no
   restart" need. What's still open is genuine encryption at rest: no existing vault to build on

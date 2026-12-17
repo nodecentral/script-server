@@ -91,10 +91,12 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
                      'value': 'z',
                      'clientStateVersion': 4}}))
 
+        # the same value again, for another field: only a version beat. (Two updates of one
+        # field in a row may be merged, see test_superseded_updates_of_one_field_are_skipped)
         self.socket.write_message(json.dumps({
             'event': 'parameterValue',
-            'data': {'parameter': 'file 1',
-                     'value': 'z',
+            'data': {'parameter': 'list 1',
+                     'value': 'Customer',
                      'clientStateVersion': 5}}))
 
         self.socket.write_message(json.dumps({
@@ -130,6 +132,28 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
                           list2_values=['y1.txt', 'y2.txt', 'y3.txt'],
                           external_model_id='abcd',
                           client_version=7)
+
+    @testing.gen_test
+    def test_superseded_updates_of_one_field_are_skipped(self):
+        self.socket = yield self._connect('Test script 1')
+        self._assert_message_type((yield self.socket.read_message()), 'initialConfig')
+        self._assert_message_type((yield self.socket.read_message()), 'preloadScript')
+
+        # ticks of one field, sent at once: however many run, the page ends on the last one
+        for version, value in enumerate(['x', 'y', 'z', 'x', 'z'], start=2):
+            self.socket.write_message(json.dumps({
+                'event': 'parameterValue',
+                'data': {'parameter': 'file 1', 'value': value, 'clientStateVersion': version}}))
+
+        last_change = None
+        while True:
+            event = json.loads((yield self.socket.read_message()))
+            if event['event'] == 'parameterChanged':
+                last_change = event
+            elif event['data']['clientStateVersion'] == 6:
+                break
+
+        self.assertEqual(['z1.txt', 'z2.txt', 'z3.txt'], last_change['data']['values'])
 
     @testing.gen_test
     def test_preload_script(self):
@@ -186,6 +210,7 @@ class ScriptConfigSocketTest(testing.AsyncTestCase):
              'data': {'clientModelId': external_model_id, 'name': 'Test script 1', 'outputFormat': 'terminal',
                       'description': None, 'schedulable': False,
                       'summary': None, 'hasHelp': False, 'sections': [], 'foldOnExecute': True, 'foldWhenReady': True,
+                      'clearAfterExecute': False,
                       'preloadCollapsed': False, 'parameters': [
                      _text1(),
                      _list1(),
@@ -393,3 +418,28 @@ def _included_text2():
             **_presentation_defaults(),
             'ui': {'style': None, 'separatorBefore': None, 'widthWeight': None}
             }
+
+
+class ParameterUpdateQueueTest(testing.AsyncTestCase):
+    def setUp(self):
+        super().setUp()
+        from web.script_config_socket import ParameterUpdateQueue
+        self.queue = ParameterUpdateQueue()
+
+    def test_next_task_for_the_same_field_supersedes(self):
+        first = self.queue.add('names')
+        second = self.queue.add('names')
+        self.assertTrue(self.queue.take(first))
+        self.assertFalse(self.queue.take(second))
+
+    def test_another_field_in_between_keeps_the_order(self):
+        tokens = [self.queue.add(key) for key in ['names', 'action', 'names']]
+        self.assertEqual([False, False, False], [self.queue.take(t) for t in tokens])
+
+    def test_tasks_without_a_key_are_never_skipped_and_block_merging(self):
+        tokens = [self.queue.add(key) for key in [None, None, 'names', None, 'names']]
+        self.assertEqual([False] * 5, [self.queue.take(t) for t in tokens])
+
+    def test_only_the_last_of_a_run_is_kept(self):
+        tokens = [self.queue.add('names') for _ in range(4)]
+        self.assertEqual([True, True, True, False], [self.queue.take(t) for t in tokens])

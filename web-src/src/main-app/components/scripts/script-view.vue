@@ -42,6 +42,14 @@
               @click="executeScript">
         Execute
       </button>
+      <button v-if="showClearButton"
+              :disabled="!enableClearButton"
+              class="button-clear btn-flat"
+              title="Clear the form: back to its defaults, with its lists filled in again"
+              type="button"
+              @click="clearForm">
+        <i class="material-icons">clear_all</i><span class="button-clear-text">Clear form</span>
+      </button>
       <button :disabled="!enableStopButton"
               class="button-stop btn"
               v-bind:class="{
@@ -120,7 +128,9 @@ export default {
       preloadOpen: false,
       formFoldedByRun: false,
       // 3.6.0: a form with nothing to fill in opens folded, until the user changes it
-      formTouched: false
+      formTouched: false,
+      // 3.7.0 clear_after_execute: the run started here clears the form when it ends
+      clearWhenFinished: false
     }
   },
 
@@ -213,6 +223,15 @@ export default {
 
     formFolded() {
       return this.foldedByRun || this.foldedWhenReady;
+    },
+
+    // 3.7.0: back to the form as it opened, without reloading the page
+    showClearButton() {
+      return !!this.scriptConfig && !this.hideExecutionControls && this.visibleParameterCount > 0;
+    },
+
+    enableClearButton() {
+      return !this.loading && this.status !== STATUS_EXECUTING;
     },
 
     runSummaryChips() {
@@ -428,6 +447,7 @@ export default {
 
       this.startExecution();
       this.formFoldedByRun = true;
+      this.clearWhenFinished = !!(this.scriptConfig && this.scriptConfig.clearAfterExecute);
       this.descriptionOpen = false;
     },
 
@@ -436,6 +456,18 @@ export default {
       if (!event || event.isTrusted) {
         this.formTouched = true;
       }
+    },
+
+    // Clear form: every field back to its default and every list filled in again (the
+    // same reload as opening the runner), while the last run's output stays on screen
+    clearForm() {
+      this.formFoldedByRun = false;
+      this.formTouched = false;
+      this.shownErrors = [];
+      if (this.$refs.parametersView && this.$refs.parametersView.resetFeedback) {
+        this.$refs.parametersView.resetFeedback();
+      }
+      this.$store.dispatch('resetScript');
     },
 
     unfoldForm() {
@@ -585,6 +617,7 @@ export default {
     },
 
     selectedScript() {
+      this.clearWhenFinished = false;
       this.formFoldedByRun = false;
       this.formTouched = false;
       this.descriptionOpen = false;
@@ -594,6 +627,7 @@ export default {
     currentExecutor(newExecutor) {
       if (isNull(newExecutor)) {
         this.formFoldedByRun = false;
+        this.clearWhenFinished = false;
       }
     },
 
@@ -622,6 +656,10 @@ export default {
       handler(newStatus) {
         if (newStatus === STATUS_FINISHED) {
           this.$store.dispatch('executions/' + this.currentExecutor.state.id + '/cleanup');
+          if (this.clearWhenFinished) {
+            this.clearWhenFinished = false;
+            this.clearForm();
+          }
         }
       }
     }
@@ -849,6 +887,35 @@ function firstTextLine(output, format) {
 
 .button-execute {
   flex: 4 1 312px;
+}
+
+.button-clear {
+  margin-left: 8px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  color: var(--primary-color);
+  text-transform: none;
+}
+
+.button-clear i {
+  margin-right: 4px;
+}
+
+.button-clear[disabled] {
+  background: none !important;
+}
+
+/* a phone: the icon only, so Execute keeps its width */
+@media (max-width: 600px) {
+  .button-clear-text {
+    display: none;
+  }
+
+  .button-clear i {
+    margin-right: 0;
+  }
 }
 
 .button-stop {

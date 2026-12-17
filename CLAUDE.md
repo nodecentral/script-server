@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
-Version: 2.6.0
-Last updated: 2026-12-16
+Version: 2.7.0
+Last updated: 2026-12-17
 
 ## Platform Overview
 
@@ -504,8 +504,9 @@ change at once, with no debounce, and `ScriptConfigSocket` runs each
 × dependent scripts (values and default) × script time queue up.
 ss_banking_management (2026-12-17): two ~20 s scripts on `${Names}`, ten
 ticks, over five minutes. Rule in SCRIPTING.md: a script using a
-multiselect works only from the text passed in. Coalescing superseded
-values on the server is in ROADMAP.md. Since 2.8.0 the Execute
+multiselect works only from the text passed in. Since 3.7.0 the server
+skips a queued change when the next one waiting is for the same field
+(see Core Changes, 3.7.0), so quick ticks cost about one run. Since 2.8.0 the Execute
 and Add Schedule model loads run on a worker thread (see Core Changes), so
 a slow helper no longer blocks other requests; Execute itself still waits
 for it.
@@ -626,7 +627,8 @@ in a browser against a live server:
 - A script that moves its own listed items elsewhere rejects an immediate
   re-run with the same ticks (`validate_value`: `has value X, but should
   be in [...]`), the same mechanism as the stale-time-in-dropdown case in
-  the Gitea token history (Core Changes, v2.1.0).
+  the Gitea token history (Core Changes, v2.1.0). Since 3.7.0,
+  `"clear_after_execute": true` reloads the form after such a run.
 
 SCRIPTING.md has the runner example and the form-writing advice: lead
 with the Action, label actions `(read-only)`/`(changes …)`, and prefer one
@@ -3175,6 +3177,51 @@ on a local server, then fixed and screenshotted at 1180×820:
   `showDescriptionToggle` shows **More** for it). This repo's 8 runners
   with both keep theirs: each is a one-line safety note or tip the
   summary lacks.
+
+**Skip superseded form updates** (from ss_banking_management,
+2026-12-17; the ROADMAP idea, built): `ScriptConfigSocket` runs a form's
+changes one at a time (`ThreadPoolExecutor(max_workers=1)`) and the page
+sends every multiselect tick at once, so each tick re-ran every dependent
+values and default script. `ParameterUpdateQueue` in
+`src/web/script_config_socket.py` records each task's key in order (the
+parameter for a `parameterValue`, `None` for a model load). When a task's
+turn comes and the next one waiting has the same key, it's skipped (logged
+at debug). Changes to different fields keep their order, and model loads
+are never skipped and never merged across. A skipped update sends no
+version beat: the client clears a field's loading state on any event
+with a version at least the one it waits for, and the newer update sends
+its own. Measured on a local server with a 2 s dependent script: six
+ticks sent at once ran it six times (12 s) on 3.6.0 and once (2.1 s) here,
+with the same final values. Tests: `ParameterUpdateQueueTest` (4) and
+`test_superseded_updates_of_one_field_are_skipped` in
+`script_config_socket_test.py`; `test_client_version`'s v5 now changes a
+different field, so it doesn't depend on timing.
+
+**Clear form, and `clear_after_execute`** (from a sibling repo,
+2026-12-17). The learning said there was no way back to a fresh form
+without a reload. Partly wrong: the **+** tab beside a run already called
+`resetScript` (`ExecutionInstanceTabs.addNew`), but only after a run, and
+nothing said it resets. Now:
+- `script-view.vue`: a **Clear form** button after Execute in the actions
+  panel (icon only under 600 px), on every runner with a shown field,
+  disabled while loading or running. `clearForm()` unfolds the form,
+  forgets touched fields and shown errors (`resetFeedback()` in
+  `script-parameters-view.vue`) and dispatches `resetScript`: the config
+  websocket reconnects, values scripts and the banner run again, every
+  field goes back to its default. The run's output and tab stay. Not on
+  the folded "Ran with" bar as the learning suggested: that bar is itself
+  a `<button>`, and the actions panel is always visible anyway.
+- Runner field `clear_after_execute` (default false; `script_config.py`,
+  `clearAfterExecute` in `external_model.py`): when a run started from
+  this page reaches FINISHED, after the usual cleanup, `clearForm()` runs.
+  The page has no exit code, so it clears after a failed run too. It
+  doesn't fire for a finished run picked from a tab, or after switching
+  script.
+- Tests: `script_view_clear_test.js` (7), `visibility_test.py`
+  (`clearAfterExecute` in the external model). Checked on a local server
+  at 1180×820, 744×1133 and 390×844: Clear form emptied a typed field and
+  the form refolded to "Ready to run with"; with `clear_after_execute`
+  the form reloaded after the run with the output kept.
 
 **One branch.** 3.5.0/3.6.0 had been built on
 `claude/magical-knuth-vyq10x` while a second session built a different

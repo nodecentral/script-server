@@ -32,6 +32,7 @@ def config_to_external(config, id, external_id=None):
         'sections': getattr(config, 'sections', []),
         'foldOnExecute': getattr(config, 'fold_on_execute', True),
         'foldWhenReady': getattr(config, 'fold_when_ready', True),
+        'clearAfterExecute': getattr(config, 'clear_after_execute', False),
         'preloadCollapsed': bool((getattr(config, 'preload_script', None) or {}).get('collapsed'))
     }
 

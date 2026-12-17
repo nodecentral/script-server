@@ -306,6 +306,8 @@ class ConfigModel:
         self.help = read_str_from_config(config, 'help', blank_to_none=True)
         self.fold_on_execute = read_bool_from_config('fold_on_execute', config, default=True)
         self.fold_when_ready = read_bool_from_config('fold_when_ready', config, default=True)
+        # 3.7.0: for a run that changes the lists the form offers (ticked items move on)
+        self.clear_after_execute = read_bool_from_config('clear_after_execute', config, default=False)
         self.sections = _read_sections(config.get('sections'), self.name)
 
         if not self.script_command:

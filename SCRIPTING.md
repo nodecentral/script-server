@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Focused)
 
-Version: 2.37.0
-Last updated: 2026-12-16
+Version: 2.38.0
+Last updated: 2026-12-17
 
 This is the **focused** convention doc for any Claude session writing
 scripts/runners destined for import into `nodecentral/script-server` —
@@ -746,8 +746,11 @@ names = cached_derived('banking-merchant-names',
 - **A script that changes what its own dropdown lists** (it files the
   ticked items, so they drop off the list) rejects an immediate re-run
   with the same ticks: `has value X, but should be in [...]`. That's
-  correct, not a bug. Say in the output that the form needs a fresh pick,
-  or reload the page.
+  correct, not a bug. On Script Server 3.7.0+ set
+  `"clear_after_execute": true` so the form refills its lists when the run
+  ends, or tap **Clear form**. On older servers, say in the output that
+  the form needs a fresh pick (the **+** tab next to the run, or a page
+  reload, does it).
 
 Reported from ss_finance_management (2026-11-18).
 
@@ -821,7 +824,12 @@ the upstream value changes (no browser refresh needed):
   five minutes. So a script that uses a multiselect works **only from the
   text passed in** (which items are ticked); it never loads the data.
   Put anything expensive in a field before the multiselect, or cache it
-  (see "Cache data the runner owns" above).
+  (see "Cache data the runner owns" above). Script Server 3.7.0+ skips a
+  waiting change when a newer one for the same field is right behind it,
+  so quick ticks cost about one run rather than one per tick (measured:
+  six ticks against a 2 s script, 12 s on 3.6.0, 2 s on 3.7.0). Older
+  servers don't, and a slow tap still costs a run each, so keep the
+  script cheap either way.
 
 **Sentinel pattern for optional levels** — emit a sentinel as the first
 line (e.g. `echo "-- skip --"`) so a user can stop early without
@@ -929,6 +937,7 @@ one working. Their runners (`conf/runners/form_demo_*.json` in
 | `"sections"` | `[{"id": "where", "title": "Where to"}, {"id": "adv", "title": "Advanced", "collapsed": true}]`. Headings, in this order. A collapsed one opens with a tap and shows how many fields it holds. |
 | `"fold_on_execute"` | Default `true`: on Execute the form folds to a **Ran with** line of chips, so the output has the screen. `false` keeps it open (for a form you re-run with small changes). |
 | `"fold_when_ready"` | Script Server 3.6.0+, default `true`: when every shown field already has a usable value, the page opens folded to a **Ready to run with** line of chips (description hidden too), so the banner and the output have the screen. Tap **Change** to open it. A field that needs an answer opens it by itself; once the user changes anything it stays open. `false` always opens the form. |
+| `"clear_after_execute"` | Script Server 3.7.0+, default `false`: when a run started from the page ends (whatever its exit code), the form goes back to its defaults and its dropdowns are filled in again; the output stays. For "pick, tick, act" runners whose lists change after each run (an item filed moves out of the list). Every runner with fields also has a **Clear form** button next to Execute, which does the same by hand. |
 | `"preload_script": {..., "collapsed": true}` | The banner shows only its first line, with **Show** to open it. |
 
 ### Parameter fields

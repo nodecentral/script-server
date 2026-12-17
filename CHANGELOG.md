@@ -4,7 +4,7 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
-## 3.7.0 — 2026-12-16
+## 3.7.0 — 2026-12-17
 
 Fixes from looking at forms on the iPad:
 
@@ -21,11 +21,19 @@ Fixes from looking at forms on the iPad:
 - **A note under a row of buttons** has a little space now, instead of touching them.
 - **The (i) next to a field sits right after its name**, and its note opens beneath it. On a
   wide field it used to be at the far edge of the form.
+- **Clear form.** A button next to Execute puts the form back to how it opens: defaults back,
+  dropdowns filled in again, the last run's output kept. A runner can also ask for this to happen
+  by itself after each run (`clear_after_execute`), for forms where you pick items, act on them,
+  and they leave the list.
+- **Ticking several boxes quickly is quick.** A form whose other fields depend on a multi-choice
+  list no longer works through every tick in turn: changes still waiting are skipped when a newer
+  one has come in. Six quick ticks that took 12 seconds to settle now take about 2.
 - **Fixed:** on a Settings tab, the open guide was drawn underneath the form's (i) buttons and
   its Execute bar.
 - Updated scripting guide (SCRIPTING.md 2.37.0): the banner sits under Execute; check a form on
   the real page before calling it done; keep list labels short; sections only where a title
-  helps; how a banner can list a script's last runs, each linked to its output.
+  helps; how a banner can list a script's last runs, each linked to its output. And 2.38.0:
+  what multiselect ticks cost, caching by a fingerprint of the data, and `clear_after_execute`.
 
 ## 3.6.0 — 2026-12-15
 
