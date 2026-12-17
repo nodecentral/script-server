@@ -683,6 +683,59 @@ except Exception as e:
     print(f'-- error: {e} --')         # a sentinel, and still exit 0
 ```
 
+- **Cache data the runner owns by what it was built from, not by
+  time.** For a list worked out from your own SQLite database or JSON
+  state, a few-minute cache either serves a stale list or redoes work
+  for nothing. Key it on each source's modified time (`st_mtime_ns`) and
+  size instead: the database **and its `-wal` file** (a write in WAL
+  mode often changes only `-wal`, so leaving it out served a stale list
+  in the test), every config or state file you read, and the script
+  itself. **Build it in the banner**, which runs as the page opens, so
+  the form's later steps only read it back (ss_banking_management: 4.4 s
+  down to 0.2 s a step). Name the file with `hashlib`, **never
+  `hash()`**: Python randomises `hash()` for every process, so the file
+  is never found again. Tested (a change written only to `-wal`, an
+  error not cached):
+
+```python
+import hashlib, json, os, tempfile
+
+def fingerprint(paths):
+    """Changes whenever any source file changes, appears or goes away."""
+    h = hashlib.sha1()
+    for p in paths:
+        try:
+            st = os.stat(p)
+            h.update(f'{p}|{st.st_mtime_ns}|{st.st_size}\n'.encode())
+        except OSError:
+            h.update(f'{p}|missing\n'.encode())
+    return h.hexdigest()
+
+def cached_derived(name, sources, build):
+    """build()'s result, reused until a source changes. Errors are never cached."""
+    key = fingerprint(sources)
+    path = os.path.join(tempfile.gettempdir(),
+                        'ss_derived_' + hashlib.sha1(name.encode()).hexdigest() + '.json')
+    try:
+        with open(path, encoding='utf-8') as f:
+            saved = json.load(f)
+        if saved.get('key') == key:
+            return saved['data']
+    except (OSError, ValueError):
+        pass
+    data = build()                        # raises on failure: nothing is written
+    tmp = f'{path}.{os.getpid()}.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump({'key': key, 'data': data}, f)
+    os.replace(tmp, path)
+    return data
+
+# the same call in the banner and in every dropdown helper:
+names = cached_derived('banking-merchant-names',
+                       [DB, DB + '-wal', RULES_FILE, os.path.abspath(__file__)],
+                       load_names)
+```
+
 - **Values are stable identifiers: a name or an id, nothing that
   changes.** Execute re-runs the script and rejects a picked value that's
   no longer in the list, so a value carrying a time, a count or a state
@@ -759,6 +812,16 @@ the upstream value changes (no browser refresh needed):
 - **Substitution is a plain text replace, with no quoting.** A value
   containing `'` breaks a `'${field}'` in the command. Only substitute
   values you control (fixed options, names from your own lists).
+- **A field that uses `${multiselect_field}` re-runs on every tick**,
+  once for its values script and once for its default script, and the
+  runs queue one after another (the page sends each tick at once, and the
+  server works through one form's changes one at a time). The wait is
+  ticks × scripts × script time: in ss_banking_management two scripts
+  that each loaded ~5,700 names (~20 s) made ten ticks queue for over
+  five minutes. So a script that uses a multiselect works **only from the
+  text passed in** (which items are ticked); it never loads the data.
+  Put anything expensive in a field before the multiselect, or cache it
+  (see "Cache data the runner owns" above).
 
 **Sentinel pattern for optional levels** — emit a sentinel as the first
 line (e.g. `echo "-- skip --"`) so a user can stop early without
@@ -821,6 +884,19 @@ Writing the form:
 - Keep the helper fast. It runs on every Action change and again on
   Execute (see above).
 - Real example: ss_finance_management `statement_categorise.json` 2.2.0.
+
+Two small patterns that build on this:
+- **Pick the only choice automatically.** Give the list a `default`
+  script using the same `${...}` as its values, which prints the option
+  when there is exactly one and nothing otherwise. The form takes it while
+  the field is empty or still holds the last default, so it never
+  overrides the user's own pick. (Checked with `ConfigModel`: the default
+  follows the Action both ways.)
+- **Pick an existing one or type a new one** as an action's target: an
+  `editable_list` whose values script uses `${Action}`. A typed name
+  passes Execute, because only `list` and `multiselect` values are checked
+  against their options, so match it to an existing one case-insensitively
+  in the script (`Tesco` = `tesco`) before creating a new one.
 
 | Need | Use |
 |---|---|

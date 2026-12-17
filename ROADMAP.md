@@ -723,6 +723,13 @@ change is in this repo:
 
 ## Ideas / Backlog (need more design discussion before committing)
 
+- **Skip superseded form updates (multiselect ticks)** — *Core change*. Reported 2026-12-17 from
+  ss_banking_management: each tick re-runs every dependent values/default script, queued one at a
+  time per form (`ScriptConfigSocket`'s single-worker executor; the page sends each change at once).
+  Either skip a queued `parameterValue` when a newer one for the same field is already waiting
+  (`clientStateVersion` is already sent), or debounce multiselect sends ~300 ms in
+  `scriptConfig.js`. Removes the tick multiplier for every runner. Not built; needs a check that the
+  page still settles on the right values and versions.
 - **Shared read-only Paperless-ngx client (`scripts/shared/paperless_client.py`)** — *Platform
   file*. Reported 2026-12-16 (medium confidence): ss_document_file_management,
   ss_finance_management, ss_energy_management and ss_ollama_llm_experience each carry their own

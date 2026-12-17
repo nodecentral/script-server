@@ -491,7 +491,21 @@ Rule (in SCRIPTING.md, with a tested cache helper): keep values scripts to
 a second or two, fetch only what's needed, cache remote answers for a few
 minutes in the temp folder, never cache errors. Values are stable ids or
 names, never counts or dates (`Birkett Long (39 documents)` was rejected
-on Execute once documents were deleted, 2026-12-16). Since 2.8.0 the Execute
+on Execute once documents were deleted, 2026-12-16). Data the runner owns is
+cached by a fingerprint of its sources (`st_mtime_ns` + size of the
+database, its `-wal`, files read and the script), built in the banner;
+tested here, a key without `-wal` served a stale list. Cache files are
+named with `hashlib`, never `hash()` (randomised per process).
+
+**Every multiselect tick re-runs each field that uses it, queued.**
+`sendParameterValue` (`main-app/store/scriptConfig.js`) sends every
+change at once, with no debounce, and `ScriptConfigSocket` runs each
+`parameterValue` on its own `ThreadPoolExecutor(max_workers=1)`, so ticks
+× dependent scripts (values and default) × script time queue up.
+ss_banking_management (2026-12-17): two ~20 s scripts on `${Names}`, ten
+ticks, over five minutes. Rule in SCRIPTING.md: a script using a
+multiselect works only from the text passed in. Coalescing superseded
+values on the server is in ROADMAP.md. Since 2.8.0 the Execute
 and Add Schedule model loads run on a worker thread (see Core Changes), so
 a slow helper no longer blocks other requests; Execute itself still waits
 for it.
