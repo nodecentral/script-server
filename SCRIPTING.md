@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.1.0
+Version: 3.2.0
 Last updated: 2026-12-21
 
 Conventions for any Claude session writing scripts and runners for
@@ -56,9 +56,9 @@ Sharing** when you find something these files don't cover.
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.1.0 | 2026-12-21 |
+| `SCRIPTING.md` | 3.2.0 | 2026-12-21 |
 | `SCRIPTING-SCRIPT.md` | 3.1.0 | 2026-12-21 |
-| `SCRIPTING-RUNNER.md` | 3.0.1 | 2026-12-21 |
+| `SCRIPTING-RUNNER.md` | 3.1.0 | 2026-12-21 |
 
 Each file's version goes up only when that file changes. A repo records
 the versions it was last checked against in its README; to re-check it,
@@ -68,6 +68,11 @@ reorganised. (Editing these files: bump the file you changed and its row
 here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
 **Recent changes**
+- **3.2.0 (`SCRIPTING.md`; `SCRIPTING-RUNNER.md` 3.1.0), from ss_energy_management:**
+  a `Reports` group for read-only runners, apart from `Tools · <area>`
+  (previews count as tools); a scheduled runner must keep its name and
+  its list labels, or its schedules quietly stop running; two runners may
+  share one script as modes (Matched Pair Rule).
 - **3.1.0 (`SCRIPTING.md`, `SCRIPTING-SCRIPT.md`; `SCRIPTING-RUNNER.md` 3.0.1):** "Scope first": the
   runner JSON is the interface, and a script-only or runner-only task
   reads only its half, by section. The version-reading snippets moved to
@@ -232,6 +237,14 @@ Every change needs this section.
   the first 16 KB, and a file with no readable version shows `CHANGED`.
 - **The runner's** is a top-level `"_version": "1.2.0"` (Script-Server
   ignores unknown fields).
+- **Two runners can share one script as two modes**, e.g. Preview and
+  Import: `name_preview.json` and `name.json` both run `name.py`, each with
+  a `constant` field (`mode`) the script reads. Each runner keeps its own
+  `_version` and its own guide, `scripts/help/<runner base name>.md`. The
+  script has one `Version:` line, bumped when it changes, whichever
+  runner the change was for. Name the second runner `<script>_<mode>` so
+  all the files still sort together. This is in use in
+  ss_banking_management and ss_energy_management.
 
 Import from Gitea compares each file's version on its own
 (`file_status()` in `scripts/import_from_gitea.py`), so a script-only

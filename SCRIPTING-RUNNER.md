@@ -1,6 +1,6 @@
 # SCRIPTING-RUNNER.md — Runners and Their Forms
 
-Version: 3.0.1
+Version: 3.1.0
 Last updated: 2026-12-21
 
 Part of the Script-Server scripting conventions. Start with
@@ -138,6 +138,28 @@ and the Overview can name the group a fix lives in. A category with only one are
 `Tools · Notifications`, `Tools · Storage`, `Tools · Scripts` and
 `Tools · Dependencies`, one per tile of its Overview.
 
+### Groups that only show: `Reports`
+
+Runners that present the category's data and change nothing (dashboards,
+viewers, reports, a printable summary) go in a group named `Reports`
+(`Reports · <area>` if there are many), apart from the runners that **do
+something**. That way anyone can tell from the sidebar which runners are
+safe to open. Each report is its own banner ("Which scripts get a
+preload"), so it is already drawn when it opens. The rule is the user's
+(2026-12-21, from ss_energy_management):
+
+| Group | Holds | Banner |
+|---|---|---|
+| `Overview` | the `<Category> Overview` only | itself |
+| `Reports` | read-only views of the data | itself |
+| `Tools · <area>` | runners that write, import, notify or repair, **and the read-only steps that go with them**: a survey before an import, a preview of a change, a check of one tile's area | what it would do, the context for this run |
+
+A preview counts as a tool, not a report. It shows a change you are about
+to make, so it sits beside the runner that makes the change
+(`(1) Preview` and `(2) Import` in `Tools · Bills`). Groups sort by name,
+so `Reports` lists between `Overview` and the `Tools · ` groups. The
+Overview guide has a tab for `Reports` like any other group.
+
 -----
 
 ## Default categories (`conf/categories.json`)
@@ -230,6 +252,21 @@ script types: `.py`, `.lua`, `.sh`.
   value against the list (only `list`, `multiselect` and `server_file`
   are checked), so a new name goes straight through. Tested: `list`
   rejects `Brand new`, `editable_list` accepts it.
+- **A scheduled runner keeps its runner `name` and its list labels.** A
+  schedule (`/app/conf/schedules/*.json`) stores the runner's `name` and
+  each field's **label** (the `values_ui_mapping` text), not its value.
+  When the schedule fires, the server checks the stored label against the
+  runner's current labels. Renaming the runner, or adding or changing a
+  label on one of its lists, makes every scheduled run fail. The error
+  only goes to the server log, so the schedule just stops working. Checked
+  in `ConfigModel`: a stored `notify`, after the label became
+  `Check and notify`, fails with `has value 'notify', but should be in
+  [...]`. In `schedule_service._execute_job`, a renamed runner loads as
+  `None`; either failure is logged and the job is re-queued. So on a
+  runner people schedule, keep the name and the labels. If you do change
+  them, say so in the runner's changelog and the repo's CHANGELOG, and
+  tell the user to re-create the schedule in **Settings › Schedules**.
+  Parameter History re-runs store labels too.
 
 **Field width and rows.** The form is a grid of columns at least 200px
 wide (about 4-5 on an iPad in landscape, 1 on a phone). A field takes one
@@ -881,6 +918,11 @@ in `SCRIPTING-SCRIPT.md`, Secrets. On the runner side only:
   its own preload)
 - Running a script that changes anything as its own preload: it runs on
   every page open, with no confirmation
+- Renaming a runner, or changing a list's labels (`values_ui_mapping`),
+  when people schedule it: existing schedules stop running and only the
+  server log says why (Parameter types)
+- Read-only reports mixed in with runners that change things: put them in
+  `Reports`, and the tools (previews included) in `Tools · <area>`
 - `"type": "select"` — use `"type": "list"`
 - `"labels": []` — use `"values_ui_mapping": {}` instead
 - A top-level `"env": [...]` block in the runner JSON for a DEBUG toggle

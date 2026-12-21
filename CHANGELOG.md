@@ -32,6 +32,10 @@ the sidebar. Newest first.
   forms. A task that changes only a script, or only a runner, reads only that half, section by
   section. A script and its runner now each carry their own version, so changing only a script
   no longer means touching its runner.
+- Scripting guide 3.2.0: read-only runners go in a `Reports` group, apart from the `Tools`
+  groups that change things. A scheduled runner keeps its name and its list labels, because
+  a schedule that no longer matches them stops running and only the server log says so. Two
+  runners may share one script, for example Preview and Import.
 
 ## 3.3.0 — 2026-12-14
 

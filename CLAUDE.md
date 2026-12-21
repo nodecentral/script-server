@@ -1,7 +1,7 @@
 # Script-Server.md — Platform Context
 
-Version: 2.3.0
-Last updated: 2026-12-14
+Version: 2.4.0
+Last updated: 2026-12-21
 
 ## Platform Overview
 
@@ -192,6 +192,14 @@ marked `Done` / `Next` / `Needs attention` / `Not possible yet` /
 `Later`, every gap linked (`target="_top"`) to the runner that fixes it
 or saying the fix isn't built yet, and Next actions on top; a "What the
 data tells us" tab; a Help tab (groups, what to run when, glossary).
+Read-only views of a category's data go in a `Reports` group, each one
+its own banner, apart from the runners that change something (the user's
+call, 2026-12-21, from ss_energy_management). A preview stays with the
+runner it previews, in `Tools · <area>`. `byGroupOrder` sorts `Reports`
+after `Overview` and before the `Tools · ` groups, so no code change was
+needed. Script Server's own category has no reports: its read-only
+runners are checks of one tile's area (Secrets Viewer and the like), so
+they stay in `Tools · <area>`.
 Check-and-fix runners go in `Tools · <area>` groups named after the
 tiles. Since SCRIPTING.md 2.33.0 (2026-12-14, the user's call): the
 Overview is alone in its group, so it is the category's first entry, and
@@ -477,6 +485,21 @@ API results, database entries, etc.
   upstream parameter change, and again on Execute (next-but-one section)
 - Return a sentinel first line (e.g. `-- skip --`) so users can opt out of
   a level without the main script failing
+
+### Schedules store the runner name and the list labels
+
+From ss_energy_management (2026-12-21), checked in `ConfigModel` and in
+the code. `SchedulingJob` saves `script_name` and the parameter values
+the form sent, which for a `list` are `values_ui_mapping` labels.
+`_execute_job` calls `load_config_model(script_name, user, values)`. A
+renamed runner gives `None`. A label that is no longer in the list raises
+`InvalidValueException` from `ParameterModel.validate_value`, which
+checks against `get_ui_values()`. Either way the error is only logged
+(`Failed to execute ...`) and the job is re-queued, so the schedule
+quietly does nothing from then on. SCRIPTING-RUNNER.md tells repos to
+keep the name and labels of anything people schedule. A possible core
+fix: map a stored value that matches a script value (not a label) on
+load, and show a failed scheduled run in the Schedules tab.
 
 ### A failing values or default script stops the whole runner loading
 
