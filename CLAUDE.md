@@ -32,9 +32,13 @@ etc.) each produce scripts imported into **this** Script-Server instance via
 them.**
 
 If you're a Claude session working in one of those repos, fetch and read
-**`SCRIPTING.md`** first — it's the trimmed, scripting-only doc (no UI/
+**`SCRIPTING.md`** first — the trimmed, scripting-only docs (no UI/
 sidebar/admin internals) built specifically so a scripting session doesn't
-have to ingest this entire file:
+have to ingest this entire file. Since SCRIPTING.md 3.0.0 they are three
+files: `SCRIPTING.md` (the core: platform contract, naming, versions,
+Import from Gitea; always read), `SCRIPTING-SCRIPT.md` (script code and
+output) and `SCRIPTING-RUNNER.md` (runners and forms). The core's table
+says which to read for a task and each file's current version:
 
 ```
 https://raw.githubusercontent.com/nodecentral/script-server/master/SCRIPTING.md
@@ -48,10 +52,12 @@ rule, or anything about Script-Server's own server/admin/UI internals that
 https://raw.githubusercontent.com/nodecentral/script-server/master/CLAUDE.md
 ```
 
-Keep the two in sync — a rule that applies to script/runner authoring
-belongs in both (trimmed appropriately for `SCRIPTING.md`); anything about
-this app's own internals belongs only here. `SCRIPTING.md` itself carries
-the same reminder at its top.
+Keep them in sync — a rule that applies to script/runner authoring
+belongs here and in exactly one of the three SCRIPTING files (trimmed
+appropriately); anything about this app's own internals belongs only
+here. When you change a SCRIPTING file, bump that file's own version and
+update the version table and Recent changes in `SCRIPTING.md` (its
+"Editing these files" note has the rule).
 
 The highest-stakes rules — confirmed to actually bite in practice, not
 theoretical:
@@ -66,7 +72,8 @@ theoretical:
   get_secret; get_secret('paperless', 'TOKEN')` instead — see Secrets Store
   below. Never invent a parallel secrets mechanism.
 - **Matched Pair Rule** (below): `name.ext` script + `name.json` runner,
-  same base name, both versioned together.
+  same base name, each with its own version, bumped when that file
+  changes.
 - **Filenames collide across repos** — there is no per-source folder
   isolation on import, so a script here named the same as one in another
   repo will silently overwrite it the moment either is applied. Check
@@ -121,9 +128,14 @@ Every solution MUST produce a matched pair:
 - Filenames must match exactly (same base name, different extension)
 - Include `"_version": "x.y.z"` in every runner JSON — Script-Server ignores
   unknown fields, making it immediately clear which version is deployed on disk
-- Increment both the script header `# Version:` AND runner `"_version"` together
-  on every meaningful change, using semver:
-  patch = bug fix · minor = new feature · major = breaking change
+- Each file's version is bumped when that file changes, using semver
+  (patch = bug fix · minor = new feature · major = breaking change): the
+  script's `Version:` line for a script change, the runner's `_version`
+  for a runner or guide change, both when what passes between them (the
+  fields) changes. Until SCRIPTING.md 3.0.0 (2026-12-21) both were bumped
+  together on every change; the user asked for a script-only change not
+  to touch the runner. Import from Gitea already compared each file on
+  its own (`file_status()`), so nothing in the importer changed.
 - A script that prints its own version reads it from its `Version:` line
   at run time (snippets in SCRIPTING.md), never from a `VERSION`
   constant: a second copy is never bumped. ss_finance_management's
@@ -135,7 +147,7 @@ Every solution MUST produce a matched pair:
 ## Where a Script Shows Up — category, group, placement (v2.0.0+)
 
 The full scripting-side rules (default category list, when to use
-`placement`, Avoid items) are in `SCRIPTING.md`'s section of the same name.
+`placement`, Avoid items) are in `SCRIPTING-RUNNER.md`'s section of the same name.
 This is the rationale and the internals.
 
 **Three levels: Category > Group > Script.** `"category"` is a new runner
@@ -153,7 +165,8 @@ category's optional landing page (2.4.0, `byGroupOrder` in
 had been naming its group `(0) Overview` to sort it first; that works,
 since punctuation sorts before letters, but shows the prefix.
 
-**What goes in an Overview** (SCRIPTING.md has the full list):
+**What goes in an Overview** (the runner in SCRIPTING-RUNNER.md, the page in
+SCRIPTING-SCRIPT.md):
 **required for every repo's category** since 2026-11-22 (the user's
 call; it was "recommended, not required" after Health's). One
 `html_iframe` runner, `<Category> Overview`, in group `Overview`: a
@@ -227,7 +240,7 @@ are logged and treated as "user view", so a typo hides nothing.
 **This repo's own runners (v2.1.0):** Import from Gitea, Install Package
 and Secrets Manager → `placement: settings` (Categories, 3.1.0 to 3.2.x, was
 one too, until 3.3.0's Customisation tab replaced it). Everything else → category
-**Script Server** (icon `dns`). Since 3.4.0 it follows SCRIPTING.md's
+**Script Server** (icon `dns`). Since 3.4.0 it follows SCRIPTING-RUNNER.md's
 category rules to the letter, as the example sibling repos copy (the
 user's call, 2026-12-14):
 - **Overview:** Script Server Overview, alone in the group, with its
@@ -461,7 +474,7 @@ later, catches the error, logs a warning and returns `[]`, so only that
 case is "greyed out". The 2.1.1 `default-token` incident was the default
 script case.
 
-Rule (in SCRIPTING.md): call these scripts through their interpreter and
+Rule (in SCRIPTING-RUNNER.md): call these scripts through their interpreter and
 always exit 0, printing a sentinel or nothing when there are no values.
 Since 2.7.0 the page says which parameter failed and why (see Core
 Changes).
@@ -480,7 +493,7 @@ The config websocket instead loads the model with `_start_task` on its own
 `GET /conf`: 7 ms). If Execute takes long enough, `executions/start` gets no
 usable response and `scriptExecutionManager.js` shows "Connection error".
 
-Rule (in SCRIPTING.md, with a tested cache helper): keep values scripts to
+Rule (in SCRIPTING-RUNNER.md, with a tested cache helper): keep values scripts to
 a second or two, fetch only what's needed, cache remote answers for a few
 minutes in the temp folder, never cache errors. Since 2.8.0 the Execute
 and Add Schedule model loads run on a worker thread (see Core Changes), so
@@ -605,7 +618,7 @@ in a browser against a live server:
   be in [...]`), the same mechanism as the stale-time-in-dropdown case in
   the Gitea token history (Core Changes, v2.1.0).
 
-SCRIPTING.md has the runner example and the form-writing advice: lead
+SCRIPTING-RUNNER.md has the runner example and the form-writing advice: lead
 with the Action, label actions `(read-only)`/`(changes …)`, and prefer one
 runner with N/A fields over several runners. Reference:
 ss_finance_management `statement_categorise.json` 2.2.0.
@@ -1022,7 +1035,7 @@ Managed via two runners in `conf/runners/` (`secrets_manager.py` /
      the Entry dropdown's own text closely. Direct user request: "if
      things are known upfront then should be pre-populated." Fixed with
      `copy_from` (see "Pre-filling a Field's Value from Another Field" in
-     SCRIPTING.md) - New Product/New Key/Description now visually echo
+     SCRIPTING-RUNNER.md) - New Product/New Key/Description now visually echo
      back whatever the picked Entry line actually carries, and clear
      themselves back to blank the moment `+ CREATE NEW ENTRY` is picked
      instead (never left stale from a previous pick). This is a genuine
@@ -1458,7 +1471,7 @@ live Ollama, not here: this sandbox has no Ollama). Always set
 its small default context and only logs it server-side. Vision OCR:
 ~150 dpi pages, `num_ctx` >= 16384 (a 300-dpi page overflows 4k, HTTP
 400). glm-ocr: prompt `Text Recognition:`, stop on ```` ``` ````, keep the
-first reading, or it repeats until `num_predict`. SCRIPTING.md has the
+first reading, or it repeats until `num_predict`. SCRIPTING-SCRIPT.md has the
 example payload.
 
 `POST /api/show` returns a `capabilities` list (`completion`, `vision`,
@@ -1544,7 +1557,7 @@ moved or missing bind mount leaves an empty mount point, and
 nothing, exactly like a library whose files were all deleted (reproduced
 here as uid 65534). The catalogue update then wiped the catalogue. Rules,
 with the tested `library_problem()`/`list_files()` helpers, are in
-SCRIPTING.md's Storage section: check exists/readable/not empty and stop
+SCRIPTING-SCRIPT.md's Storage section: check exists/readable/not empty and stop
 with "share not mounted?"; keep the listing's errors and never treat an
 unreadable folder's entries as deleted; rewrite stored paths when only the
 prefix moved. This complements the QNAP note above (check for a file that
@@ -1552,7 +1565,7 @@ only arrives through the mount): that proves the mount, this protects the
 data when the check is skipped.
 
 **Writing to users' files: assured, but not painful** (2026-11-22,
-ss_photo_file_management `13e9d4f`, sabotage-tested there; SCRIPTING.md
+ss_photo_file_management `13e9d4f`, sabotage-tested there; SCRIPTING-SCRIPT.md
 has the steps). Trial on copies (all files, or a sample per kind of
 change for bulk), one confirmation with optional only/except/detail
 narrowing, a journal of old values that can undo any run including
@@ -1615,7 +1628,7 @@ hand-roll a JSON encoder/decoder in Lua for this. Two options:
   Verified this way: an `nmap`/`arp-scan` device scanner written in Lua calls a
   Python helper to update `/app/data/network_inventory.json` — now in
   `claude/ss_network_management` (`network_scan.lua` + `shared/network_inventory.py`),
-  moved out of this repo; see SCRIPTING.md's "Network Scanning Scripts" for
+  moved out of this repo; see SCRIPTING-SCRIPT.md's "Network Scanning Scripts" for
   the parsing fixes made there.
 - Or keep it in Lua with **`dkjson`, the standard Lua JSON library for every
   repo** (2026-11-21), loaded through `ensure_module.lua`. Never a bare
@@ -1771,7 +1784,7 @@ Overview, anything needing a secret, folder or service, the main
 import/sync/report runners), saying whether it can run and the context
 for this run. And **a read-only script with few or no fields runs itself
 as its preload** (case 2), so its result is there on opening with no
-Execute. Why the limits in SCRIPTING.md: `_send_preload_script` runs
+Execute. Why the limits in SCRIPTING-RUNNER.md: `_send_preload_script` runs
 `run_preload_script()` on every config websocket open, i.e. every page
 visit, with no confirmation and no field values (`process_invoker.invoke`
 of the bare command). So only read-only scripts, falling back to their
@@ -2641,7 +2654,7 @@ The user asked for forms that don't fill the screen: fields that appear
 only when needed, better labels and hints, and a guide that opens over
 the form instead of a long description. iPad first, hover tooltips kept.
 The proposal and every decision is in `FORM_PRESENTATION.md`; the
-scripting rules are SCRIPTING.md's "Presenting the form". All new runner
+scripting rules are SCRIPTING-RUNNER.md's "Presenting the form". All new runner
 fields are optional and ignored by older servers, so no runner needs
 changing.
 
@@ -2927,7 +2940,7 @@ bug:
 
 ### Which Python: 3.9 (v2) and 3.12 (v3 from 3.2.0)
 
-Scripts must still run on 3.9 while v2 is supported; SCRIPTING.md has the
+Scripts must still run on 3.9 while v2 is supported; SCRIPTING-SCRIPT.md has the
 table. Found 2026-11-26 when AI Overview (`llm_overview.py`,
 ss_ollama_llm_experience) failed at import with `str | None` in a
 signature; reproduced and both fixes checked on the image. `py_compile`
@@ -2949,7 +2962,7 @@ Script Server 3.0.0 (2026-11-22, the user's call) is Script Server 2 plus
 Lua 5.4. The user wanted the 5.1 dependency lessened, and asked for the
 change to be a new major version that runs next to v2. Both are
 supported, so sibling repos write to the 5.1/5.4 common subset with
-`#!/usr/bin/env lua`. SCRIPTING.md has the rules and the difference
+`#!/usr/bin/env lua`. SCRIPTING-SCRIPT.md has the rules and the difference
 table, checked under 5.1.5 and 5.4.6.
 
 Why 5.4: it's the current packaged release (Debian trixie, the
