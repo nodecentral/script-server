@@ -4,6 +4,23 @@ This is the nodecentral fork of [Script-Server](https://github.com/bugy/script-s
 running on the home NAS. The version number is the one in `version.txt`, shown at the bottom of
 the sidebar. Newest first.
 
+## 3.5.0 — 2026-12-21
+
+- **Import from Gitea won't let one repo overwrite another's files.** Every repo installs into
+  the same scripts and runners folders, so an out-of-date repo could put old copies over a
+  newer repo's files. That happened when the old Finance repo was imported after the Banking
+  and Investment repos it had been split into. Now a file another repo already ships, a file
+  Script Server itself ships, or a runner with the same name as one already installed is
+  marked **CLASH** and left alone, listed first in the report.
+- **Older files are no longer installed by accident.** A file whose version in Gitea is lower
+  than the installed one is reported as before, but only copied if you tick **Allow older**.
+- **Take over from.** When a repo replaces another one (a split or a rename), pick the old repo
+  in Import from Gitea's new **Take over from** field: its clashing files are replaced, and
+  re-importing the old repo afterwards can't put them back.
+- The cloud update button never takes over or installs older files; it reports them instead.
+- Scripting guide 3.3.0: runner names must be unique across all repos, and a repo that is
+  split must drop the files it hands over in the same release.
+
 ## 3.4.0 — 2026-12-14
 
 - **Script Server Overview.** The Script Server category now starts with an overview page that

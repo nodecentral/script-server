@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Name: import_from_gitea.py
-# Version: 5.3.0
+# Version: 5.4.0
 # Description: Clones a Gitea repo (expected to have its own top-level
 #              scripts/ and runners/ folders) and mirrors scripts/ into
 #              /app/scripts and runners/ into /app/conf/runners: existing
@@ -48,6 +48,16 @@
 #              e.g. scripts/shared/secrets_store.py, ensure_binary.lua) are never
 #              overwritten or deleted by an import - a repo still carrying a copy
 #              gets a PLATFORM row telling it to delete that copy.
+#              5.4.0: cross-repo clashes are caught before anything is copied. Every
+#              repo lands in the same /app/scripts and /app/conf/runners, so a file
+#              another imported repo ships (with different content), a file the image
+#              itself ships, or a runner whose "name" another runner file already uses
+#              (Script-Server finds a runner by name, not by file) is a CLASH and is not
+#              copied. "Take over from" lets a repo that replaces another one (a split
+#              or a rename) take that repo's clashing files. An OLDER file is no longer
+#              copied either, unless "Allow older" is ticked. Found 2026-12-21: a stale
+#              ss_finance_management overwrote 236 newer files of ss_banking_management
+#              and ss_investment_management with its old copies.
 
 import argparse
 import filecmp
@@ -121,13 +131,24 @@ def list_files(root):
 VERSION_PATTERN = re.compile(r'Version\s*:\s*v?([0-9]+(?:\.[0-9]+)*)')
 VERSION_SEARCH_BYTES = 16384
 
-STATUS_ORDER = ['OLDER', 'PLATFORM', 'NEW', 'UPDATE', 'CHANGED', 'REMOVED', 'KEPT', 'SAME']
-SUMMARY_LABELS = {'OLDER': 'older', 'PLATFORM': 'skipped (Script-Server platform file - delete it from the repo)',
-                  'NEW': 'new', 'UPDATE': 'updated', 'CHANGED': 'changed', 'REMOVED': 'removed',
-                  'KEPT': 'kept (another repo ships it)', 'SAME': 'unchanged'}
+STATUS_ORDER = ['CLASH', 'OLDER', 'PLATFORM', 'TAKEOVER', 'NEW', 'UPDATE', 'CHANGED', 'REMOVED', 'KEPT',
+                'SAME']
+SUMMARY_LABELS = {'CLASH': 'clash (not copied)', 'OLDER': 'older',
+                  'PLATFORM': 'skipped (Script-Server platform file - delete it from the repo)',
+                  'TAKEOVER': 'taken over', 'NEW': 'new', 'UPDATE': 'updated', 'CHANGED': 'changed',
+                  'REMOVED': 'removed', 'KEPT': 'kept (another repo ships it)', 'SAME': 'unchanged'}
+# Statuses whose file is copied on apply (OLDER only with allow_older)
+COPIED_STATUSES = {'NEW', 'UPDATE', 'CHANGED', 'TAKEOVER'}
+NO_TAKEOVER = '-- none --'
+
+# Every repo installs into these same two folders
+SCRIPTS_DEST = '/app/scripts'
+RUNNERS_DEST = '/app/conf/runners'
+# Where the image keeps its own copies, in the clone's layout (scripts/, runners/)
+DEFAULTS_ROOT = '/app/defaults'
 
 # The image's list of files it owns and refreshes on every start (see tools/PLATFORM_FILES).
-PLATFORM_MANIFEST = '/app/defaults/PLATFORM_FILES'
+PLATFORM_MANIFEST = os.path.join(DEFAULTS_ROOT, 'PLATFORM_FILES')
 
 
 def platform_files(category):
@@ -187,11 +208,45 @@ def last_commit_time(clone_dir, repo_relpath):
     return format_time(result.stdout.strip()) if result.returncode == 0 else ''
 
 
-def sync_category(clone_dir, category, dest_root, label, apply_changes, previous_files, other_sources=None):
-    """other_sources: {relpath: 'owner/repo'} for files OTHER imported repos ship in this same
-    folder - a file this repo dropped but another still ships is kept, not deleted."""
-    """Reports (and with apply_changes, mirrors) one top-level folder of the clone. Returns
-    (current_files, status_counts)."""
+def runner_name(path):
+    """The name Script-Server knows a runner by: its "name", else the file name (as
+    script_config._read_name does). None if the file can't be read as JSON."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            config = json.load(f)
+    except (OSError, ValueError):
+        return None
+    name = config.get('name') if isinstance(config, dict) else None
+    if not isinstance(name, str) or not name.strip():
+        name = os.path.splitext(os.path.basename(path))[0]
+    return name.strip()
+
+
+def installed_runner_names(dest_root, skip):
+    """{name: relpath} of the installed runner files, leaving out the paths in skip (the files
+    this import replaces or removes)."""
+    names = {}
+    for rel in list_files(dest_root):
+        if rel in skip or not rel.lower().endswith('.json'):
+            continue
+        name = runner_name(os.path.join(dest_root, rel))
+        if name is not None:
+            names.setdefault(name, rel)
+    return names
+
+
+def sync_category(clone_dir, category, dest_root, label, apply_changes, previous_files, other_sources=None,
+                  take_over_from=None, allow_older=False):
+    """Reports (and with apply_changes, mirrors) one top-level folder of the clone.
+
+    other_sources: {relpath: 'owner/repo'} for files OTHER imported repos ship in this same
+    folder. A file this repo dropped but another still ships is KEPT, not deleted; a file this
+    repo ships that another one does too, with different content, is a CLASH and not copied -
+    unless that repo is take_over_from, when it's TAKEOVER and copied.
+
+    Returns (recorded_files, status_counts, taken_over). recorded_files are the files this repo
+    now owns (what the state file records): every file except a skipped one it didn't own
+    before. taken_over: the relpaths taken from take_over_from."""
     src_root = os.path.join(clone_dir, category)
     current_files = list_files(src_root)
     other_sources = other_sources or {}
@@ -207,17 +262,57 @@ def sync_category(clone_dir, category, dest_root, label, apply_changes, previous
     if not current_files and not dropped_files and not repo_copies_of_platform:
         print(f'{label}: nothing found upstream')
         print()
-        return current_files, counts
+        return current_files, counts, []
+
+    # Runner names: Script-Server finds a runner by its name, so two files with one name clash
+    # wherever they are. Compared with every installed runner this import doesn't replace or remove.
+    names_in_use = {}
+    if category == 'runners':
+        names_in_use = installed_runner_names(dest_root, set(current_files) | set(stale_files))
 
     rows = []
+    to_copy = []
+    taken_over = []
+    incoming_names = {}
     for rel in current_files:
         src_path = os.path.join(src_root, rel)
         dest_path = os.path.join(dest_root, rel)
         gitea_version = read_version(src_path)
         installed_version = read_version(dest_path)
         status = file_status(src_path, dest_path, gitea_version, installed_version)
-        rows.append((status, rel, installed_version, gitea_version,
-                     last_commit_time(clone_dir, os.path.join(category, rel))))
+        note = last_commit_time(clone_dir, os.path.join(category, rel))
+        owner = other_sources.get(rel)
+
+        name = runner_name(src_path) if category == 'runners' and rel.lower().endswith('.json') else None
+        if name is not None and name in names_in_use:
+            other_rel = names_in_use[name]
+            status = 'CLASH'
+            note = (f'runner name "{name}" is already used by {other_rel} '
+                    f'({other_sources.get(other_rel) or "not imported from Gitea"})')
+        elif name is not None and name in incoming_names:
+            status = 'CLASH'
+            note = f'runner name "{name}" is also used by {incoming_names[name]} in this repo'
+        elif status != 'SAME' and os.path.exists(os.path.join(DEFAULTS_ROOT, category, rel)):
+            status = 'CLASH'
+            note = 'Script-Server itself ships this file - rename yours'
+        elif owner and status != 'SAME':
+            if owner == take_over_from and (status != 'OLDER' or allow_older):
+                status = 'TAKEOVER'
+                note = f'taken over from {owner}'
+                taken_over.append(rel)
+            elif owner == take_over_from:
+                note = f'would be taken over from {owner}, but it is older - tick Allow older'
+            else:
+                status = 'CLASH'
+                note = f'also shipped by {owner}'
+        elif owner:
+            note = f'{note}  (identical copy also shipped by {owner})'.strip()
+        if name is not None:
+            incoming_names.setdefault(name, rel)
+
+        if status in COPIED_STATUSES or (status == 'OLDER' and allow_older):
+            to_copy.append(rel)
+        rows.append((status, rel, installed_version, gitea_version, note))
     for rel in stale_files:
         rows.append(('REMOVED', rel, read_version(os.path.join(dest_root, rel)), None, ''))
     for rel in repo_copies_of_platform:
@@ -233,19 +328,26 @@ def sync_category(clone_dir, category, dest_root, label, apply_changes, previous
 
     name_width = max(len(r[1]) for r in rows)
     print(f'{label}: {len(current_files)} file(s) upstream')
-    print(f'    {"STATUS":<8} {"FILE":<{name_width}}  {"INSTALLED -> GITEA":<22} LAST CHANGED IN GITEA')
+    print(f'    {"STATUS":<8} {"FILE":<{name_width}}  {"INSTALLED -> GITEA":<22} LAST CHANGED IN GITEA / NOTE')
     for status, rel, installed_version, gitea_version, changed in rows:
         versions = f'{installed_version or "-"} -> {gitea_version or "-"}'
         print(f'    {status:<8} {rel:<{name_width}}  {versions:<22} {changed}')
+    if counts.get('CLASH'):
+        print(f'    CLASH: {counts["CLASH"]} file(s) are NOT copied - every repo shares one scripts/ and '
+              'one conf/runners/ folder, so copying them would replace another repo\'s file or runner. '
+              'Rename them in this repo, or delete them from the other repo and re-import that one. '
+              'If this repo replaces the other (a split or a rename), pick it in "Take over from".')
     if counts.get('PLATFORM'):
         print(f'    NOTE: {counts["PLATFORM"]} file(s) are Script-Server platform files - the installed copy '
               'is kept and the repo\'s copy ignored. Delete them from the repo.')
     if counts.get('OLDER'):
+        action = 'copied anyway (Allow older is ticked)' if allow_older else \
+            'NOT copied - tick "Allow older" to install them anyway'
         print(f'    WARNING: {counts["OLDER"]} file(s) in Gitea have a LOWER version than what is '
-              'installed - is this the right branch?')
+              f'installed - is this the right branch? They are {action}.')
 
     if apply_changes:
-        for rel in current_files:
+        for rel in to_copy:
             src_path = os.path.join(src_root, rel)
             dest_path = os.path.join(dest_root, rel)
             os.makedirs(os.path.dirname(dest_path), exist_ok=True)
@@ -260,7 +362,9 @@ def sync_category(clone_dir, category, dest_root, label, apply_changes, previous
         print(f'{label}: synced to {dest_root}')
 
     print()
-    return current_files, counts
+    skipped = {r[1] for r in rows if r[0] in ('CLASH', 'OLDER')} - set(to_copy)
+    recorded = [rel for rel in current_files if rel not in skipped or rel in previous_files]
+    return recorded, counts, taken_over
 
 
 def files_of_other_sources(state, source_key, category):
@@ -269,11 +373,28 @@ def files_of_other_sources(state, source_key, category):
     for key, entry in state.items():
         if key == source_key or not isinstance(entry, dict):
             continue
-        _url, _, rest = key.partition('|')
-        name = rest.replace('|', '/')
+        name = source_name(key)
         for rel in entry.get(category) or []:
             result.setdefault(rel, name)
     return result
+
+
+def source_name(source_key):
+    _url, _, rest = source_key.partition('|')
+    return rest.replace('|', '/')
+
+
+def imported_sources(state):
+    """{'owner/repo': state key} of every recorded import."""
+    return {source_name(key): key for key, entry in state.items() if isinstance(entry, dict)}
+
+
+def release_files(state, source_key, category, files):
+    """Takes files out of another source's record, after this import took them over - so that
+    repo dropping them later doesn't delete them, and re-importing it reports a CLASH."""
+    entry = state.get(source_key)
+    if isinstance(entry, dict) and entry.get(category):
+        entry[category] = [rel for rel in entry[category] if rel not in set(files)]
 
 
 def head_commit(clone_dir):
@@ -370,7 +491,18 @@ def main():
     parser.add_argument('--branch', default=os.environ.get('PARAM_BRANCH', 'main'))
     parser.add_argument('--token-key', default=os.environ.get('PARAM_TOKEN_KEY', ''))
     parser.add_argument('--apply', action='store_true', default=os.environ.get('PARAM_APPLY') == 'true')
+    parser.add_argument('--take-over-from', default=os.environ.get('PARAM_TAKE_OVER_FROM', ''))
+    parser.add_argument('--allow-older', action='store_true',
+                        default=os.environ.get('PARAM_ALLOW_OLDER') == 'true')
+    parser.add_argument('--list-sources', action='store_true',
+                        help='print the imported repos, one per line (the Take over from dropdown)')
     args = parser.parse_args()
+
+    if args.list_sources:
+        print(NO_TAKEOVER)
+        for name in sorted(imported_sources(load_state()), key=str.lower):
+            print(name)
+        return
 
     explicit_token = os.environ.get('GITEA_TOKEN', '')
     owner, repo = resolve_owner_repo(args.repo, args.manual_repo)
@@ -384,6 +516,13 @@ def main():
     source_key = f'{gitea_url}|{owner}|{repo}'
     state = load_state()
     previous = state.get(source_key, {'scripts': [], 'runners': []})
+    take_over_from = (args.take_over_from or '').strip()
+    if take_over_from in ('', NO_TAKEOVER, f'{owner}/{repo}'):
+        take_over_from = None
+    elif take_over_from not in imported_sources(state):
+        print(f'Take over from: {take_over_from!r} is not an imported repo - pick one from the list.',
+              file=sys.stderr)
+        sys.exit(1)
 
     # A repeat import (the one-tap update button) asks for the "auto" token: reuse the stored
     # token this source was imported with last time, if it's still stored, rather than failing
@@ -407,6 +546,10 @@ def main():
         print('Mode: APPLY (files will be written/removed)')
     else:
         print('Mode: DRY RUN (no files will be written - pass --apply to actually import)')
+    if take_over_from:
+        print(f'Take over from: {take_over_from} (its files that this repo also ships are replaced)')
+    if args.allow_older:
+        print('Allow older: on (files with a lower version than installed are copied too)')
     print()
 
     with tempfile.TemporaryDirectory() as clone_dir:
@@ -420,12 +563,14 @@ def main():
                   f'imported {format_time(previous.get("imported_at"))}{same}')
         print()
 
-        scripts_files, script_counts = sync_category(
-            clone_dir, 'scripts', '/app/scripts', 'scripts/',
-            args.apply, previous.get('scripts', []), files_of_other_sources(state, source_key, 'scripts'))
-        runners_files, runner_counts = sync_category(
-            clone_dir, 'runners', '/app/conf/runners', 'runners/',
-            args.apply, previous.get('runners', []), files_of_other_sources(state, source_key, 'runners'))
+        scripts_files, script_counts, scripts_taken = sync_category(
+            clone_dir, 'scripts', SCRIPTS_DEST, 'scripts/',
+            args.apply, previous.get('scripts', []), files_of_other_sources(state, source_key, 'scripts'),
+            take_over_from, args.allow_older)
+        runners_files, runner_counts, runners_taken = sync_category(
+            clone_dir, 'runners', RUNNERS_DEST, 'runners/',
+            args.apply, previous.get('runners', []), files_of_other_sources(state, source_key, 'runners'),
+            take_over_from, args.allow_older)
 
     totals = {}
     for counts in (script_counts, runner_counts):
@@ -437,6 +582,11 @@ def main():
         print('Fixing execute permissions on imported scripts...')
         fix_permissions()
         print()
+
+        if take_over_from:
+            other_key = imported_sources(state)[take_over_from]
+            release_files(state, other_key, 'scripts', scripts_taken)
+            release_files(state, other_key, 'runners', runners_taken)
 
         state[source_key] = {
             'scripts': scripts_files,

@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.2.0
+Version: 3.3.0
 Last updated: 2026-12-21
 
 Conventions for any Claude session writing scripts and runners for
@@ -56,7 +56,7 @@ Sharing** when you find something these files don't cover.
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.2.0 | 2026-12-21 |
+| `SCRIPTING.md` | 3.3.0 | 2026-12-21 |
 | `SCRIPTING-SCRIPT.md` | 3.1.0 | 2026-12-21 |
 | `SCRIPTING-RUNNER.md` | 3.1.0 | 2026-12-21 |
 
@@ -68,6 +68,14 @@ reorganised. (Editing these files: bump the file you changed and its row
 here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
 **Recent changes**
+- **3.3.0 (`SCRIPTING.md`), from ss_finance_management's stale copies:**
+  Import from Gitea 5.4.0 no longer copies a file another imported repo
+  ships (with different content), a file the image ships, or a runner
+  whose `name` another runner already uses: it reports `CLASH`. A repo
+  that replaces another (a split or a rename) takes its files with
+  **Take over from**. An `OLDER` file isn't copied without **Allow
+  older**. Runner names must be unique across every repo, not only file
+  names (Naming a new file).
 - **3.2.0 (`SCRIPTING.md`; `SCRIPTING-RUNNER.md` 3.1.0), from ss_energy_management:**
   a `Reports` group for read-only runners, apart from `Tools · <area>`
   (previews count as tools); a scheduled runner must keep its name and
@@ -260,10 +268,30 @@ are fine.) A script that prints its own version reads it from that line:
 Read this when adding a script, runner or helper.
 
 **Filenames collide across repos.** There is no per-source folder
-isolation on import — a script here named the same as one in another
-repo silently overwrites it the moment either is applied. Check
+isolation on import: every repo lands in the same `/app/scripts` and
+`/app/conf/runners`. Since Import from Gitea 5.4.0 a file another
+imported repo already ships, with different content, is reported
+`CLASH` and not copied (before, the last import silently won). Check
 `conf/runners/` in the main script-server repo (or ask) before naming
 something generic like `check_script_permissions`.
+
+**Runner names must be unique too, across every repo.** Script-Server
+finds a runner by its `name` (`config_service._find_config`), not by
+its file, so two runner files in different places with the same `name`
+still conflict: one of them can't be opened. Import from Gitea reports
+an incoming runner whose `name` another installed runner (or another
+runner in the same repo) already uses as `CLASH` and doesn't copy it.
+Prefix generic names with your subject (`Banking Overview`, not
+`Overview`).
+
+**Splitting or renaming a repo.** When a repo's files move to new repos
+(ss_finance_management split into ss_banking_management and
+ss_investment_management, 2026-12-07), **delete the moved files from
+the old repo in the same release.** A stale old repo shipping them at
+lower versions put 236 old copies over the new repos' files on
+2026-12-21, before 5.4.0 caught it. To install the new repo over the old
+one's files, import it with **Take over from** set to the old repo: its
+clashing files are replaced and become the new repo's.
 
 **Exception:** a deliberate, byte-for-byte identical generic admin
 script shared across sibling repos is fine - re-import is idempotent,
@@ -316,17 +344,32 @@ last changed in Gitea, and a status:
 | `NEW` | not installed yet |
 | `UPDATE` | Gitea's version is higher |
 | `CHANGED` | content differs but the version didn't go up (or there's no version) - **bump it** |
-| `SAME` | identical |
-| `OLDER` | Gitea's version is *lower* than installed - usually the wrong branch |
+| `SAME` | identical (also when another repo ships the same identical file; the note says which) |
+| `CLASH` | another imported repo ships this file with different content, the image ships it, or a runner with the same `name` is already installed - **not copied**, listed first. Rename it, delete it from the other repo, or use *Take over from* (below) |
+| `TAKEOVER` | was another repo's file; copied because that repo is picked in *Take over from*, and now this repo's |
+| `OLDER` | Gitea's version is *lower* than installed - usually the wrong branch or a stale repo. **Not copied** unless *Allow older* is ticked |
 | `REMOVED` | imported from this repo before, gone from Gitea now - deleted on apply |
 | `KEPT` | gone from this repo, but another imported repo still ships the same file - left in place |
 | `PLATFORM` | your repo carries a copy of a Script-Server platform file - ignored, **delete it from the repo** |
+
+Two options cover the cases a clash or `OLDER` is intended:
+- **Take over from** (another imported repo): that repo's files which
+  this repo also ships are replaced and recorded as this repo's, so
+  re-importing the old repo reports them as `CLASH` instead of putting
+  its copies back. For a split or a rename, never as a way round a
+  name clash between unrelated repos. A runner `name` clash with a
+  different file is never taken over: rename one of them.
+- **Allow older**: copies `OLDER` files too (going back to an earlier
+  release on purpose).
+
+The summary line (and the cloud button's message) lists clashes first.
 
 Once a repo has been imported, admins get a **cloud icon in the header of
 each of its scripts** that re-imports the repo straight away, no dry run -
 the quick loop for testing a script you're iterating on in Gitea: push,
 tap, re-run. It re-imports the **whole repo**, including removing files
-deleted upstream, exactly like ticking *apply*.
+deleted upstream, exactly like ticking *apply*, with neither option
+above: a clash or an older file is reported, not copied.
 
 -----
 
@@ -362,6 +405,10 @@ The QNAP "Bad address" note above is the part worth keeping.
   another repo's helper into your repo - use the installed one, or propose
   a new platform file in the script-server session
 - `check_script_permissions` - retired, delete it (see Execute Permissions)
+- A runner `name` another repo might use (`Overview`, `Settings`,
+  `Import`): runners are found by name across every repo
+- Leaving moved files in an old repo after a split - delete them in the
+  same release
 - Changing a file without bumping its own version - Import from Gitea then
   reports it as `CHANGED` with nothing to show what's new
 - A rule kept in your repo's own docs that restates or overrides one in

@@ -723,6 +723,18 @@ change is in this repo:
 
 ## Ideas / Backlog (need more design discussion before committing)
 
+- **Per-repo install folders** (`/app/scripts/<repo>/`, `/app/conf/runners/<repo>/`) - stronger
+  isolation than Import from Gitea 5.4.0's clash check, proposed 2026-12-21 after the
+  ss_finance_management stale-copies incident. *Works already:* Script-Server finds runner files
+  in subfolders (`config_service._visit_script_configs`, `os.walk`). *Would change:* Import from
+  Gitea's fixed destinations (`SCRIPTS_DEST`/`RUNNERS_DEST`); every repo's script paths in its
+  runners and banner/dropdown commands (154 references across the ss_* repos); the `HERE`/shared
+  helper path in 182 scripts, which then need the platform's `/app/scripts/shared` separately;
+  cross-repo imports, which become explicit paths (ss_finance_management imports banking's
+  `statement_parsers`); moving the installed files on every instance and converting
+  `gitea_import_state.json`. *Wouldn't solve* runner-name clashes (runners are found by name), so
+  5.4.0's name check stays either way. Only worth it if clashes keep happening despite the check.
+
 - **Encrypted-at-rest secrets store** — *Core-adjacent*. The plaintext categorized store (Secrets
   Manager/Viewer, see Done above) now covers the "manage multiple API keys via the Admin UI, no
   restart" need. What's still open is genuine encryption at rest: no existing vault to build on

@@ -1,6 +1,6 @@
 # Script-Server.md — Platform Context
 
-Version: 2.4.0
+Version: 2.5.0
 Last updated: 2026-12-21
 
 ## Platform Overview
@@ -89,13 +89,23 @@ theoretical:
   and `ss_document_file_management`), it's harmless — re-import is
   idempotent and whichever import "wins" behaves the same. The warning is
   about **divergent** content sharing a name, not shared content sharing a
-  name. A shared file must change in every repo in the same release, or
-  the last import wins. Since Import from Gitea 5.2.0, a repo dropping a
+  name. A shared file must change in every repo in the same release:
+  since Import from Gitea 5.4.0 a differing copy is a `CLASH` and isn't
+  copied (before, the last import won). Since Import from Gitea 5.2.0, a repo dropping a
   shared file no longer deletes it while another imported repo still ships
   it (reported `KEPT`). **`check_script_permissions` is retired**
   (2026-11-12, user's call): every repo deletes it. It duplicated the
   chmod the entrypoint and Import from Gitea already do, and its copies
   had diverged.
+- **Runner names collide too, and stale repos bite** (2026-12-21).
+  Script-Server finds a runner by `name`, not by file, so two files with
+  one name conflict wherever they live. A stale ss_finance_management,
+  never cleaned up after the 7 Dec split into ss_banking_management and
+  ss_investment_management, shipped 236 files at those repos' paths at
+  lower versions; importing it put the old copies back (Portfolio Prices
+  3.8.0 over 3.9.0). Import from Gitea 5.4.0 now refuses these (`CLASH`,
+  `OLDER` not copied), with *Take over from* for a genuine split or
+  rename. A split repo deletes what it handed over in the same release.
 - **One home for shared code: platform files.** Anything several repos
   need ships once, from this repo (`tools/PLATFORM_FILES`), instead of as
   copies. `ensure_module.lua`/`ensure_binary.lua` moved here from
@@ -2899,6 +2909,54 @@ edited one kept and logged, the Overview runner seeded.
 
 **Still needs** the user's check on the NAS, which is the first real test
 of `SHIPPED_VERSIONS` against runners installed by older images.
+
+### 2026-12-21 — v3.5.0: Import from Gitea 5.4.0 catches cross-repo clashes before copying
+
+Not a Core change (a user-content script, reaching installs through
+`tools/SHIPPED_VERSIONS`), logged here with 5.2.0/5.3.0.
+
+**Symptom:** ss_finance_management had not been updated since the
+2026-12-07 split into ss_banking_management and ss_investment_management,
+and still shipped 236 files at their paths, all at lower versions.
+Importing it after them replaced their files with the old copies, and
+those runners showed under Finance (Portfolio Prices 3.8.0 over 3.9.0,
+banking's statement import 2.14.9 over 2.19.0). `file_status()` said
+`OLDER` and printed a warning, but `sync_category()` copied every file;
+it already received `other_sources` and used it only for `KEPT`. Fixed
+at the source by ss_finance_management `00a4696`; a check across 14
+ss_* repos and the platform then found no path shipped twice and no
+runner name used twice (177 runners).
+
+**Fix (`scripts/import_from_gitea.py` 5.4.0, runner 5.4.0):**
+- `CLASH`, not copied: a file in `other_sources` whose content differs
+  from the installed one (an identical one stays `SAME`, with a note);
+  a file under `/app/defaults/<scripts|runners>/` (the image's own user
+  content, e.g. `backup.py`); a runner whose `name` (`runner_name()`,
+  same rule as `script_config._read_name`) is used by an installed
+  runner file this import doesn't replace or remove
+  (`installed_runner_names()`), or by another runner in the same repo.
+- `OLDER` is copied only with `--allow-older`.
+- `--take-over-from owner/repo` (dropdown from `--list-sources`, with
+  the `2>/dev/null || echo '-- none --'` fallback): that repo's clashing
+  files are `TAKEOVER`, copied, and taken out of its record in the state
+  file (`release_files()`), so re-importing it reports `CLASH` and its
+  dropping them doesn't delete them. A name clash is never taken over.
+- A skipped file is recorded as this repo's only if it already was, so
+  this repo can never later delete another repo's file as `REMOVED`.
+- `CLASH` first in `STATUS_ORDER`, so in the report and the `SUMMARY:`
+  line (the cloud button's toast). `update_parameters` carries neither
+  option, so the one-tap update never takes over or downgrades.
+- `SCRIPTS_DEST`/`RUNNERS_DEST`/`DEFAULTS_ROOT` constants for tests.
+
+**Verified:** `src/tests/import_from_gitea_test.py` (17 tests, new).
+`main()` run end to end against two local git repos reproducing the
+incident: the stale repo first, the new one then reported 2 `CLASH`
+and left the files alone; with Take over from, 2 `TAKEOVER`; the stale
+repo re-imported then reported 2 `CLASH`, and the installed copy stayed
+3.9.0. **Not verified:** on the NAS against the real ss_* repos.
+
+**Considered for later (ROADMAP):** per-repo install folders. They
+wouldn't remove the runner-name check (names are global).
 
 ## Upstream Sync Status
 
