@@ -35,10 +35,13 @@ If you're a Claude session working in one of those repos, fetch and read
 **`SCRIPTING.md`** first — the trimmed, scripting-only docs (no UI/
 sidebar/admin internals) built specifically so a scripting session doesn't
 have to ingest this entire file. Since SCRIPTING.md 3.0.0 they are three
-files: `SCRIPTING.md` (the core: platform contract, naming, versions,
-Import from Gitea; always read), `SCRIPTING-SCRIPT.md` (script code and
-output) and `SCRIPTING-RUNNER.md` (runners and forms). The core's table
-says which to read for a task and each file's current version:
+files: `SCRIPTING.md` (the core: rules for both halves, the platform
+contract, versions), `SCRIPTING-SCRIPT.md` (script code and output) and
+`SCRIPTING-RUNNER.md` (runners and forms). Since 3.1.0 (the user's call,
+2026-12-21: token use) a session decides its scope first and reads only
+that half, by `##` section: the runner JSON is the interface, so a
+script-only task never opens SCRIPTING-RUNNER.md and a runner-only task
+never opens SCRIPTING-SCRIPT.md (the core's "Scope first"):
 
 ```
 https://raw.githubusercontent.com/nodecentral/script-server/master/SCRIPTING.md
@@ -116,6 +119,20 @@ If anything here is unclear or a convention seems to conflict with what a
 specific repo needs, that's worth raising back in the `nodecentral/
 script-server` session rather than deciding unilaterally — this file only
 stays authoritative if changes flow through one place.
+
+-----
+
+### Where each SCRIPTING.md 2.x section went (for old references)
+
+Code comments, older Core Changes entries and sibling repos' notes still
+say "see SCRIPTING.md, <section>". Since 3.0.0 those sections are here:
+
+| Section (2.34.0) | Now in |
+|---|---|
+| Learning & Sharing, Platform Overview, Matched Pair Rule (now three sections: Matched Pair Rule, Naming a new file, Import from Gitea's report), Your version numbers are what Import from Gitea shows, Execute Permissions | `SCRIPTING.md` ("One more time" folded into Learning & Sharing) |
+| Where a Script Shows Up (category, group, placement, default categories, the Overview *runner*, `Tools · <area>` groups), Runner Requirements, Parameter types, Dynamic Dropdown Values, Dependent / Chained Dropdowns, Presenting the form, copy_from, server_file / file_upload, Preload Scripts, Runner-Generator Pattern | `SCRIPTING-RUNNER.md` |
+| Script Requirements (now with the version-reading snippets), Parameter Passing, Secrets, Storage (incl. Writing to users' files), Persistent State, Asking for Input, Output Formats (incl. Terminal colours), What an Overview *page* shows, Language Choice (Which Python, Which Lua), Self-Installing Dependencies, Sending a notification, Calling Ollama, Network Scanning | `SCRIPTING-SCRIPT.md` |
+| Avoid | one list per file |
 
 -----
 

@@ -1,85 +1,86 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.0.0
+Version: 3.1.0
 Last updated: 2026-12-21
 
-The convention docs for any Claude session writing scripts and runners for
-`nodecentral/script-server`: this repo's own, and every independent Gitea
-repo that is imported into it (`ss_banking_management`,
-`ss_music_file_management`, `ss_movie_file_management`,
-`ss_photo_file_management`, `ss_health_management`,
-`ss_document_file_management`, etc.). Script-Server's own UI internals and
-server administration are left out; for those, and the reasons behind a
-rule, see `CLAUDE.md` in this repo.
+Conventions for any Claude session writing scripts and runners for
+`nodecentral/script-server`: this repo's own, and every Gitea repo
+imported into it (`ss_banking_management`, `ss_movie_file_management`,
+etc.). Script-Server's own internals are in this repo's `CLAUDE.md`.
 
-Since 3.0.0 the conventions are **three files**, so a session reads only
-the half its task needs:
+## Scope first, then read only that half
 
-| File | Covers | Read it when |
-|---|---|---|
-| **`SCRIPTING.md`** (this file) | What the image provides and your repo must stay compatible with, file naming and versions, Import from Gitea, execute bits, how learnings come back | **Always.** It's short |
-| **`SCRIPTING-SCRIPT.md`** | Script code and its output: parameter passing, secrets, storage and writing to files, saved state, output formats and colours, the Overview page, Python/Lua versions, dependencies, notifications, Ollama | Changing what a script does or shows. **Most changes need only this file and this one** |
-| **`SCRIPTING-RUNNER.md`** | The runner JSON and its form: where a script shows up (category, group, Overview, settings), parameter types, dropdowns and their helper scripts, `visible_if` and the 3.3.0 form, `copy_from`, file pickers, preload banners, the guide | Adding a runner, or adding/changing a field, a dropdown, a banner or the guide |
+The conventions are three files, and the line between them is the line
+between the two halves of every script:
 
-```
-https://raw.githubusercontent.com/nodecentral/script-server/master/SCRIPTING.md
-https://raw.githubusercontent.com/nodecentral/script-server/master/SCRIPTING-SCRIPT.md
-https://raw.githubusercontent.com/nodecentral/script-server/master/SCRIPTING-RUNNER.md
-```
+| File | Covers |
+|---|---|
+| **`SCRIPTING.md`** (this file) | Rules for both halves: file names and versions, Import from Gitea, execute bits, what the image provides, how learnings come back |
+| **`SCRIPTING-SCRIPT.md`** | The script: what it does with its inputs and what it shows. Parameter passing, secrets, storage and writes, saved state, output, the Overview page, Python/Lua, dependencies, notifications, Ollama |
+| **`SCRIPTING-RUNNER.md`** | The runner JSON and its form: placement and categories, parameter types, dropdowns and their helpers, `visible_if` and the 3.3.0 form, file pickers, preload banners, the guide |
 
-Each section lives in exactly one file. Where another file needs it, it
-points there instead of repeating it.
+**The runner JSON is the interface between the halves.** Its field
+`name`s, types, values, defaults and `param` flags are everything the
+script receives. So before reading anything, decide which half the task
+is in:
 
-### Versions: check before you read
+- **Script only:** the form stays as it is (a reader learning a new
+  statement layout, a fix, a new report on the same inputs). Read the
+  runner JSON if you need to know what arrives; **don't open
+  `SCRIPTING-RUNNER.md`.**
+- **Runner only:** the script keeps receiving the same field names and
+  values (wording, labels, hints, sections, `visible_if`, the guide, the
+  banner's layout). Read the runner JSON and, if needed, the script's own
+  argument handling to see which fields it reads; **don't open
+  `SCRIPTING-SCRIPT.md`.**
+- **Both:** a field is added, renamed or removed, or its values change.
+  Only then read both halves.
 
-Each file has its own version, bumped only when that file changes, so you
-can tell from this table whether a file you've already followed has
-changed:
+If a task turns out to cross the line partway through, stop and say so
+before widening what you read.
+
+**Read sections, not whole files.** Each file is a set of `##` sections
+that stand on their own. If a clone of `nodecentral/script-server` sits
+beside your repo, `git pull` it, list the headings
+(`grep -n '^## ' SCRIPTING-SCRIPT.md`) and read only the sections the
+task needs. Otherwise fetch the file from
+`https://raw.githubusercontent.com/nodecentral/script-server/master/<file>`.
+A repo's own `CLAUDE.md` can list which sections its usual tasks need.
+
+From this file, every change needs the **Matched Pair Rule** (versions).
+Read the rest when it applies: the **platform contract** for anything the
+image provides, **Execute Permissions** for a new file, **Learning &
+Sharing** when you find something these files don't cover.
+
+## Versions of these files
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.0.0 | 2026-12-21 |
-| `SCRIPTING-SCRIPT.md` | 3.0.0 | 2026-12-21 |
-| `SCRIPTING-RUNNER.md` | 3.0.0 | 2026-12-21 |
+| `SCRIPTING.md` | 3.1.0 | 2026-12-21 |
+| `SCRIPTING-SCRIPT.md` | 3.1.0 | 2026-12-21 |
+| `SCRIPTING-RUNNER.md` | 3.0.1 | 2026-12-21 |
 
-**Record what you checked against** in your repo's README, one line per
-file, e.g. `SCRIPTING.md 3.0.0 · SCRIPTING-SCRIPT.md 3.0.0 ·
-SCRIPTING-RUNNER.md 3.0.0`. Next time, fetch this file, compare, and read
-only the files whose version went up, starting from **Recent changes**
-below. A repo checked against a single SCRIPTING.md 2.x version is
-checked against all three files at that version: 2.34.0 is the same
-content as 3.0.0, reorganised.
+Each file's version goes up only when that file changes. A repo records
+the versions it was last checked against in its README; to re-check it,
+read **Recent changes** and only the files whose version moved. A repo
+checked against SCRIPTING.md 2.34.0 matches 3.0.0, the same content
+reorganised. (Editing these files: bump the file you changed and its row
+here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
-**Editing these files (script-server sessions):** bump the file you
-changed (patch: a fix or clarification; minor: a new rule or section;
-major: a rule that existing repos must change for), update its row above,
-and add a line to Recent changes. Bump this file's own version only when
-its own rules change: the table and Recent changes are an index, not
-rules. Keep `CLAUDE.md` in step by hand, as before.
-
-### Recent changes
-
-- **3.0.0 (all three files, 2026-12-21):** SCRIPTING.md 2.34.0 split into
-  this core, `SCRIPTING-SCRIPT.md` and `SCRIPTING-RUNNER.md`. Two rule
-  changes: **a script and its runner are versioned separately**, so a
-  script-only change no longer touches the runner (Matched Pair Rule
-  below); and **the platform contract** below lists what the image
-  provides and what your repo must stay compatible with. Also fixed:
-  Parameter Passing still said a parameter has no `label` key, which
-  stopped being true in Script Server 3.3.0.
-
-### Where each 2.x section went
-
-| Section (2.34.0) | Now in |
-|---|---|
-| Learning & Sharing, Platform Overview, Matched Pair Rule, Your version numbers are what Import from Gitea shows, Execute Permissions, One more time | `SCRIPTING.md` |
-| Where a Script Shows Up (category, group, placement, default categories, the Overview *runner*, `Tools · <area>` groups), Runner Requirements, Parameter types, Dynamic Dropdown Values, Dependent / Chained Dropdowns, Presenting the form, copy_from, server_file / file_upload, Preload Scripts, Runner-Generator Pattern | `SCRIPTING-RUNNER.md` |
-| Script Requirements, Parameter Passing, Secrets, Storage (incl. Writing to users' files), Persistent State, Asking for Input, Output Formats (incl. Terminal colours), What an Overview *page* shows, Language Choice (Which Python, Which Lua), Self-Installing Dependencies, Sending a notification, Calling Ollama, Network Scanning | `SCRIPTING-SCRIPT.md` |
-| Avoid | split: each file ends with its own list |
+**Recent changes**
+- **3.1.0 (`SCRIPTING.md`, `SCRIPTING-SCRIPT.md`; `SCRIPTING-RUNNER.md` 3.0.1):** "Scope first": the
+  runner JSON is the interface, and a script-only or runner-only task
+  reads only its half, by section. The version-reading snippets moved to
+  `SCRIPTING-SCRIPT.md`, Script Requirements; the old section map moved
+  to `CLAUDE.md`.
+- **3.0.0 (all three):** SCRIPTING.md 2.34.0 split into three files. A
+  script and its runner are now versioned separately (Matched Pair Rule).
+  New: the platform contract. Fixed: a parameter does have a `label` key
+  since 3.3.0.
 
 -----
 
-## Learning & Sharing — read this even if you skim everything else
+## Learning & Sharing
 
 Every rule below was learned the hard way, in this project, on a real
 instance — confirmed bugs, not guesses. That only stays true if new
@@ -120,28 +121,24 @@ bespoke secrets file, unaware that the product it needed already existed
 in the shared store. A flagged learning that takes a day to land beats a
 silent divergence that takes months to notice.
 
+So whenever you're about to do something these files don't cover (a new
+parameter pattern, a new integration, a gotcha you just hit), that's the
+moment to write the `⚙ LEARNING DETECTED` block, even if you also go
+ahead and solve your immediate problem.
+
 -----
 
 ## Platform Overview
 
-- Scripts live in `scripts/`, runners in `conf/runners/` (or `runners/`
-  at your Gitea repo's own top level). **You do not need your own sync
-  script.** Script-Server's own **Import from Gitea** runner (confirmed
-  real, native, and already in production use — not a proposal) mirrors
-  your repo's top-level `scripts/` → `/app/scripts` and `runners/` →
-  `/app/conf/runners`, overwriting changed files and removing files it
-  previously imported that are no longer present upstream. It resolves
-  your Gitea URL/token from the Secrets Store and lists live `owner/repo`
-  options — no manual sync/cp/diff script needed on your side. If a repo
-  already has a hand-rolled puller for this, retire it in favour of Import
-  from Gitea rather than maintaining both.
-  Non-standalone support scripts live in subfolders named for their
-  role: `scripts/shared/` for dynamic-dropdown helpers, `scripts/preload/`
-  for preload scripts (`SCRIPTING-RUNNER.md`, Preload Scripts).
-- Prefer Lua for lightweight automation, Python where ecosystem matters
-  (`SCRIPTING-SCRIPT.md`, Language Choice).
-- **Lua: write for both 5.1 and 5.4.** Script Server 2 runs Lua 5.1 and
-  Script Server 3 runs 5.4, and both are in use (`SCRIPTING-SCRIPT.md`, "Which Lua").
+- Scripts live in your repo's `scripts/`, runners in `runners/`; Import
+  from Gitea copies them in (platform contract below), so you need no sync
+  script of your own. Retire any hand-rolled puller.
+- Support scripts live in subfolders named for their role:
+  `scripts/shared/` for helpers and dropdown scripts, `scripts/preload/`
+  for preload banners.
+- Prefer Lua for lightweight automation, Python where the ecosystem
+  matters; both must run on Script Server 2 and 3 (`SCRIPTING-SCRIPT.md`,
+  Which Python, Which Lua).
 - Be conscious of QNAP OS limitations (limited shell utilities,
   non-standard paths).
 
@@ -215,32 +212,39 @@ on (details in `SCRIPTING-SCRIPT.md`):
 
 ## Matched Pair Rule
 
-Every solution MUST produce a matched pair:
+Every change needs this section.
 
-- `name.lua` / `name.py` / `name.sh` — the script
-- `name.json` — the runner config
-- Filenames must match exactly (same base name, different extension)
-- Include `"_version": "x.y.z"` in every runner JSON — Script-Server ignores
-  unknown fields, making it immediately clear which version is deployed on disk
-- **Each file has its own version, bumped when that file changes** (3.0.0),
-  using semver: patch = bug fix · minor = new feature · major = breaking
-  change.
-  - **A change only to the script** (what it does, what it shows) bumps
-    only the script's `Version:` line. Leave the runner alone.
-  - **A change only to the runner** (wording, a hint, layout, its guide
-    `scripts/help/<name>.md`, which has no version of its own) bumps only
-    the runner's `_version`.
-  - **A change to what passes between them** (a field added, renamed,
-    removed, or its values changed) bumps both, since each needs the
-    other's new version.
-  - A preload or helper script has its own `Version:` line and is bumped
-    the same way.
+- Each runner is a matched pair: `name.py` / `name.lua` / `name.sh` (the
+  script) and `name.json` (the runner), with exactly the same base name.
+- **Every file carries its own version, bumped when that file changes**
+  (semver: patch = bug fix · minor = new feature · major = breaking
+  change):
+  - a change only to the **script** bumps only its `Version:` line;
+  - a change only to the **runner** (or its guide, `scripts/help/<name>.md`,
+    which has no version of its own) bumps only its `"_version"`;
+  - a change to **what passes between them** (a field added, renamed,
+    removed, or its values changed) bumps both;
+  - a preload or helper script has its own `Version:` line, bumped the
+    same way.
+- **The script's version line** goes in its header, in the script's own
+  comment style: `# Version: 1.2.0` in Python/bash, `-- Version: 1.2.0`
+  in Lua. Keep it within the first few lines: Import from Gitea only reads
+  the first 16 KB, and a file with no readable version shows `CHANGED`.
+- **The runner's** is a top-level `"_version": "1.2.0"` (Script-Server
+  ignores unknown fields).
 
-  Import from Gitea reads and compares each file's version on its own
-  (`file_status()` in `scripts/import_from_gitea.py`), so a script-only
-  change shows the script as `UPDATE` and its runner as `SAME`. Before
-  3.0.0 the rule was to bump both together on every change; repos that
-  still do that are fine, it just touches the runner for nothing.
+Import from Gitea compares each file's version on its own
+(`file_status()` in `scripts/import_from_gitea.py`), so a script-only
+change shows the script as `UPDATE` and the runner as `SAME`. (Before
+3.0.0 both were bumped together on every change; repos that still do so
+are fine.) A script that prints its own version reads it from that line:
+`SCRIPTING-SCRIPT.md`, Script Requirements.
+
+-----
+
+## Naming a new file: names must not clash
+
+Read this when adding a script, runner or helper.
 
 **Filenames collide across repos.** There is no per-source folder
 isolation on import — a script here named the same as one in another
@@ -286,16 +290,13 @@ and refreshed on every container start. Current ones include
   repo's subject (`network_inventory.py`, `energy_paperless.py`) so it can
   never clash.
 
-### Your version numbers are what Import from Gitea shows (v2.1.0+)
+-----
 
-Import from Gitea's report (dry run and apply) lists every file in your
-repo's `scripts/` and `runners/` with the **installed version → Gitea
-version**, read from the runner's `"_version"` and a `Version: x.y.z`
-line in the script's header comment, plus when it last changed in Gitea
-and a status. Write that line in the script's own comment style: `# Version:`
-in bash/Python, `-- Version:` in Lua (`#` isn't a comment in Lua), inside a
-`--[[ ]]` block is fine too. Spaces before the colon are fine
-(`Version     : 1.0.0`).
+## Import from Gitea's report
+
+Its report (dry run and apply) lists every file in your repo's `scripts/`
+and `runners/` with the installed version → the Gitea version, when it
+last changed in Gitea, and a status:
 
 | Status | Meaning |
 |---|---|
@@ -307,38 +308,6 @@ in bash/Python, `-- Version:` in Lua (`#` isn't a comment in Lua), inside a
 | `REMOVED` | imported from this repo before, gone from Gitea now - deleted on apply |
 | `KEPT` | gone from this repo, but another imported repo still ships the same file - left in place |
 | `PLATFORM` | your repo carries a copy of a Script-Server platform file - ignored, **delete it from the repo** |
-
-So bumping each file's version when it changes (Matched Pair Rule above)
-is what makes this readable: a file that only ever shows `CHANGED` gives
-the person importing it nothing to go on. Keep the `Version:` line near the top of
-the header - within the first few lines, not at the bottom of a long
-comment block (the importer reads the first 16 KB; a line past that is
-missed and the file shows `CHANGED`).
-
-**If the script prints its own version, read it from that `Version:` line
-when it runs; don't keep a second copy in a constant.** A
-`VERSION = "2.4.0"` constant is never bumped with the header:
-ss_finance_management's importer printed 2.4.0 in its run log for two
-releases, so an up-to-date install looked stale while it was being
-debugged. Tested:
-
-```python
-import re
-def own_version():
-    with open(__file__, encoding='utf-8') as f:
-        m = re.search(r'Version\s*:\s*([0-9][^\s]*)', f.read(16384))
-    return m.group(1) if m else 'unknown'
-```
-```lua
-local function own_version()
-  local f = io.open(arg[0], 'r'); if not f then return 'unknown' end
-  local head = f:read(16384) or ''; f:close()
-  return head:match('Version%s*:%s*(%d[^%s]*)') or 'unknown'
-end
-```
-```bash
-VERSION=$(grep -m1 -oE 'Version[[:space:]]*:[[:space:]]*[0-9][^[:space:]]*' "$0" | sed -E 's/.*:[[:space:]]*//')
-```
 
 Once a repo has been imported, admins get a **cloud icon in the header of
 each of its scripts** that re-imports the repo straight away, no dry run -
@@ -384,16 +353,3 @@ The QNAP "Bad address" note above is the part worth keeping.
   reports it as `CHANGED` with nothing to show what's new
 - A rule kept in your repo's own docs that restates or overrides one in
   these files - link to it instead, or flag a learning
-
------
-
-## One more time: flag learnings, don't silently diverge
-
-If you've read this far and you're about to do something not covered
-above — a new parameter pattern, a new integration, a new gotcha you
-just hit — that's exactly the moment to pause and write the
-`⚙ LEARNING DETECTED` block from the top of this file, even if you also
-go ahead and solve your immediate problem. The five minutes it takes to
-flag it is what keeps every other repo's Claude session from hitting the
-same wall, or worse, quietly building an incompatible answer to the same
-question. See "Learning & Sharing" above.

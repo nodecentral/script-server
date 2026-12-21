@@ -1,12 +1,14 @@
 # SCRIPTING-RUNNER.md — Runners and Their Forms
 
-Version: 3.0.0
+Version: 3.0.1
 Last updated: 2026-12-21
 
-Part of the Script-Server scripting conventions. **Read `SCRIPTING.md`
-first**: it holds the rules for both halves (the platform contract, file
-names and versions, Import from Gitea, execute bits) and the version table
-that says whether this file has changed since you last followed it.
+Part of the Script-Server scripting conventions. Start with
+`SCRIPTING.md`, "Scope first": if the task stays in the runner half, this
+file is the only one of the two halves you need, and `SCRIPTING-SCRIPT.md` stays
+closed. Every change also needs `SCRIPTING.md`'s Matched Pair Rule (how
+to bump versions). Each `##` section stands on its own: list them with
+`grep -n '^## ' SCRIPTING-RUNNER.md` and read only the ones your task needs.
 
 This file is the **runner** half: the `name.json` file in `runners/` and
 the form it draws. Where a script shows up, its fields, dropdowns and their
@@ -50,11 +52,13 @@ Every runner should say where it belongs:
   landing page. **Every repo's category needs one, and it is the first
   entry in the category**: put only the `<Category> Overview` runner in
   that group, so it is the first thing anyone sees on opening the
-  category (see "What an Overview runner should contain" below).
+  category (see "What an Overview runner should contain", next).
   Don't number or prefix group names (`(0) Overview`) to force an order;
   that text shows in the sidebar.
 
-#### What an Overview runner should contain
+-----
+
+## What an Overview runner should contain
 
 **Required for every repo's category** (strongly recommended core
 requirement, the user's call, 2026-11-22): if your repo adds scripts to a
@@ -122,7 +126,7 @@ the whole page shows on opening with no Execute (see "Which scripts get
 a preload" under Preload Scripts). Execute then only processes new data
 and redraws. A preload must never file or import anything.
 
-#### Groups that check and fix: `Tools · <area>`
+### Groups that check and fix: `Tools · <area>`
 
 Runners that check or repair one area (re-import, rebuild an index,
 repair tags, verify a mount) go in a group named `Tools · <area>`, one
@@ -134,7 +138,9 @@ and the Overview can name the group a fix lives in. A category with only one are
 `Tools · Notifications`, `Tools · Storage`, `Tools · Scripts` and
 `Tools · Dependencies`, one per tile of its Overview.
 
-### Default categories (`conf/categories.json`)
+-----
+
+## Default categories (`conf/categories.json`)
 
 Icons and order live in **one central file in the main script-server
 repo**, never in your runner. That way two repos importing into the same

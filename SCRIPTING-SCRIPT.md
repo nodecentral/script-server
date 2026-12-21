@@ -1,12 +1,14 @@
 # SCRIPTING-SCRIPT.md — Scripts and Their Output
 
-Version: 3.0.0
+Version: 3.1.0
 Last updated: 2026-12-21
 
-Part of the Script-Server scripting conventions. **Read `SCRIPTING.md`
-first**: it holds the rules for both halves (the platform contract, file
-names and versions, Import from Gitea, execute bits) and the version table
-that says whether this file has changed since you last followed it.
+Part of the Script-Server scripting conventions. Start with
+`SCRIPTING.md`, "Scope first": if the task stays in the script half, this
+file is the only one of the two halves you need, and `SCRIPTING-RUNNER.md` stays
+closed. Every change also needs `SCRIPTING.md`'s Matched Pair Rule (how
+to bump versions). Each `##` section stands on its own: list them with
+`grep -n '^## ' SCRIPTING-SCRIPT.md` and read only the ones your task needs.
 
 This file is the **script** half: the code in `scripts/` and what it
 shows. How it receives its fields, secrets, where it keeps data and how it
@@ -41,6 +43,31 @@ dropdown, a banner or the guide needs `SCRIPTING-RUNNER.md` too.
   (e.g. `io.stdout:flush()` in Lua).
 - Safe argument handling with defaults — never assume a parameter exists
 - Runnable standalone from terminal AND inside Script-Server
+
+**If the script prints its own version, read it from that `Version:` line
+when it runs; don't keep a second copy in a constant.** A
+`VERSION = "2.4.0"` constant is never bumped with the header:
+ss_finance_management's importer printed 2.4.0 in its run log for two
+releases, so an up-to-date install looked stale while it was being
+debugged. Tested:
+
+```python
+import re
+def own_version():
+    with open(__file__, encoding='utf-8') as f:
+        m = re.search(r'Version\s*:\s*([0-9][^\s]*)', f.read(16384))
+    return m.group(1) if m else 'unknown'
+```
+```lua
+local function own_version()
+  local f = io.open(arg[0], 'r'); if not f then return 'unknown' end
+  local head = f:read(16384) or ''; f:close()
+  return head:match('Version%s*:%s*(%d[^%s]*)') or 'unknown'
+end
+```
+```bash
+VERSION=$(grep -m1 -oE 'Version[[:space:]]*:[[:space:]]*[0-9][^[:space:]]*' "$0" | sed -E 's/.*:[[:space:]]*//')
+```
 
 -----
 
@@ -323,7 +350,7 @@ def list_files(root):
 
 -----
 
-### Writing to users' files: assured, but not painful
+## Writing to users' files: assured, but not painful
 
 From ss_photo_file_management (2026-11-22, `13e9d4f`, sabotage-tested;
 the exiftool points re-checked here with exiftool 12.76). It applies to
@@ -644,7 +671,9 @@ scripts (read/patch/write JSON), lightweight automation.
 substantial HTML output, dispatching across provider SDKs, ecosystem
 libraries.
 
-### Which Python: write for 3.9 (Script Server 2 is 3.9, 3 is 3.12)
+-----
+
+## Which Python: write for 3.9 (Script Server 2 is 3.9, 3 is 3.12)
 
 Script Server 2 runs **Python 3.9**; Script Server 3 runs **Python 3.12**
 from 3.2.0 (3.9.25 and 3.12.16 today). While both are in use, a script must
@@ -690,7 +719,9 @@ installed under root's home and a script (run as `PUID`) failed with
 `Executable doesn't exist at /tmp/.cache/ms-playwright/...`. Script
 Server 2 still has that problem: launch it only on v3.
 
-### Which Lua: Script Server 2 and 3 are both supported
+-----
+
+## Which Lua: Script Server 2 and 3 are both supported
 
 Script Server 3 (image `v3`, 3.0.0+, 2026-11-22) is Script Server 2 with
 Lua 5.4. They run side by side on the NAS, each with its own folders, and
@@ -933,7 +964,7 @@ result overwrite a vendor already known for that MAC.
 ## Avoid (scripts)
 
 - Writing to a user's library without a trial, a journal and a read-back of
-  every file (see Writing to users' files under Storage), or trusting
+  every file (see Writing to users' files), or trusting
   `exiftool -P` to keep the modified time exactly
 - A bare `require("cjson")` (or any JSON module) in Lua: nothing installs it.
   Use `dkjson` through `ensure_module.lua` (see Persistent State)

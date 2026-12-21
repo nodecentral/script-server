@@ -26,10 +26,11 @@ the sidebar. Newest first.
   version is.
 - Updated scripting guide (SCRIPTING.md 2.34.0): Script Server's own category is the worked
   example to copy.
-- Scripting guide split into three (SCRIPTING.md 3.0.0): `SCRIPTING.md` is now the short core
+- Scripting guide split into three (SCRIPTING.md 3.1.0): `SCRIPTING.md` is now the short core
   (what the image provides and repos must stay compatible with, naming, versions), with
   `SCRIPTING-SCRIPT.md` for script code and output and `SCRIPTING-RUNNER.md` for runners and
-  forms. A script and its runner now each carry their own version, so changing only a script
+  forms. A task that changes only a script, or only a runner, reads only that half, section by
+  section. A script and its runner now each carry their own version, so changing only a script
   no longer means touching its runner.
 
 ## 3.3.0 — 2026-12-14
