@@ -1,6 +1,6 @@
 # Script-Server.md — Platform Context
 
-Version: 2.4.0
+Version: 2.4.1
 Last updated: 2026-12-21
 
 ## Platform Overview
@@ -96,6 +96,17 @@ theoretical:
   (2026-11-12, user's call): every repo deletes it. It duplicated the
   chmod the entrypoint and Import from Gitea already do, and its copies
   had diverged.
+- **Runner names collide too, and stale repos bite** (2026-12-21).
+  Script-Server finds a runner by `name`, not by file, so two files with
+  one name conflict wherever they live. A stale ss_finance_management,
+  never cleaned up after the 7 Dec split into ss_banking_management and
+  ss_investment_management, shipped 236 files at those repos' paths at
+  lower versions; importing it put the old copies back (Portfolio Prices
+  3.8.0 over 3.9.0). Import from Gitea 5.3.0 reported them `OLDER` but
+  copied them anyway (`sync_category()` copies every file; it already
+  gets `other_sources` but uses it only for `KEPT`). Until an image
+  refuses this, the rule is in SCRIPTING.md 3.3.0: unique runner names,
+  a split repo deletes what it handed over, read the dry run first.
 - **One home for shared code: platform files.** Anything several repos
   need ships once, from this repo (`tools/PLATFORM_FILES`), instead of as
   copies. `ensure_module.lua`/`ensure_binary.lua` moved here from
