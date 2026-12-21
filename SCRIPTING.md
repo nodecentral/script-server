@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.3.0
+Version: 3.4.0
 Last updated: 2026-12-21
 
 Conventions for any Claude session writing scripts and runners for
@@ -56,7 +56,7 @@ Sharing** when you find something these files don't cover.
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.3.0 | 2026-12-21 |
+| `SCRIPTING.md` | 3.4.0 | 2026-12-21 |
 | `SCRIPTING-SCRIPT.md` | 3.1.0 | 2026-12-21 |
 | `SCRIPTING-RUNNER.md` | 3.1.0 | 2026-12-21 |
 
@@ -68,14 +68,17 @@ reorganised. (Editing these files: bump the file you changed and its row
 here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
 **Recent changes**
-- **3.3.0 (`SCRIPTING.md`), from ss_finance_management's stale copies:**
-  Import from Gitea 5.4.0 no longer copies a file another imported repo
+- **3.4.0 (`SCRIPTING.md`), Script Server 3.5.0:** Import from Gitea 5.4.0 no longer copies a file another imported repo
   ships (with different content), a file the image ships, or a runner
   whose `name` another runner already uses: it reports `CLASH`. A repo
   that replaces another (a split or a rename) takes its files with
   **Take over from**. An `OLDER` file isn't copied without **Allow
-  older**. Runner names must be unique across every repo, not only file
-  names (Naming a new file).
+  older** (Import from Gitea's report).
+- **3.3.0 (`SCRIPTING.md`), from ss_finance_management's stale copies:**
+  runner `name`s must be unique across every repo, not only file names;
+  a split or renamed repo deletes the files it handed over in the same
+  release; on an image before 3.5.0 Import from Gitea copies every file,
+  `OLDER` and clashing ones included, so read the dry run first.
 - **3.2.0 (`SCRIPTING.md`; `SCRIPTING-RUNNER.md` 3.1.0), from ss_energy_management:**
   a `Reports` group for read-only runners, apart from `Tools · <area>`
   (previews count as tools); a scheduled runner must keep its name and
@@ -291,7 +294,9 @@ the old repo in the same release.** A stale old repo shipping them at
 lower versions put 236 old copies over the new repos' files on
 2026-12-21, before 5.4.0 caught it. To install the new repo over the old
 one's files, import it with **Take over from** set to the old repo: its
-clashing files are replaced and become the new repo's.
+clashing files are replaced and become the new repo's. Re-import the
+old repo once afterwards, so its `REMOVED` rows clear what it handed
+over from its record.
 
 **Exception:** a deliberate, byte-for-byte identical generic admin
 script shared across sibling repos is fine - re-import is idempotent,
@@ -363,6 +368,12 @@ Two options cover the cases a clash or `OLDER` is intended:
   release on purpose).
 
 The summary line (and the cloud button's message) lists clashes first.
+
+**On an image before Script Server 3.5.0** (Import from Gitea 5.3.0 or
+older) none of this is checked: `OLDER` is only a warning and every file
+is copied on apply. Read the dry run first there: no `OLDER` rows you
+can't explain, and no `UPDATE`/`CHANGED` row for a file your repo
+doesn't own.
 
 Once a repo has been imported, admins get a **cloud icon in the header of
 each of its scripts** that re-imports the repo straight away, no dry run -

@@ -18,7 +18,7 @@ the sidebar. Newest first.
   in Import from Gitea's new **Take over from** field: its clashing files are replaced, and
   re-importing the old repo afterwards can't put them back.
 - The cloud update button never takes over or installs older files; it reports them instead.
-- Scripting guide 3.3.0: runner names must be unique across all repos, and a repo that is
+- Scripting guide 3.4.0: runner names must be unique across all repos, and a repo that is
   split must drop the files it hands over in the same release.
 
 ## 3.4.0 — 2026-12-14
