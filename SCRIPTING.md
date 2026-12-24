@@ -1,6 +1,6 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.4.0
+Version: 3.5.0
 Last updated: 2026-12-24
 
 Conventions for any Claude session writing scripts and runners for
@@ -56,9 +56,9 @@ Sharing** when you find something these files don't cover.
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.4.0 | 2026-12-24 |
-| `SCRIPTING-SCRIPT.md` | 3.2.0 | 2026-12-24 |
-| `SCRIPTING-RUNNER.md` | 3.2.0 | 2026-12-24 |
+| `SCRIPTING.md` | 3.5.0 | 2026-12-24 |
+| `SCRIPTING-SCRIPT.md` | 3.3.0 | 2026-12-24 |
+| `SCRIPTING-RUNNER.md` | 3.3.0 | 2026-12-24 |
 
 Each file's version goes up only when that file changes. A repo records
 the versions it was last checked against in its README; to re-check it,
@@ -68,6 +68,14 @@ reorganised. (Editing these files: bump the file you changed and its row
 here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
 **Recent changes**
+- **3.5.0**, from ss_audiobook_file_management, ss_email_management and the
+  user's rule that an Overview isn't a form:
+  - `SCRIPTING-RUNNER.md` 3.3.0: the Overview is always its own preload, with
+    no fields; the work it used to do gets its own runner. An illustrated
+    guide as an option for every category; no user guide as a runner.
+  - `SCRIPTING-SCRIPT.md` 3.3.0: new sections "Pages that draw themselves on
+    opening" and "Media libraries".
+  - This file: one library, one repo (Naming a new file).
 - **3.4.0 (`SCRIPTING-SCRIPT.md` 3.2.0, `SCRIPTING-RUNNER.md` 3.2.0), the user's Overview design:**
   an Overview sets the scene, as Banking Overview does: a `Summary` tab
   (goal, scale, a tile per area, what to do next, what has been found),
@@ -333,6 +341,18 @@ and refreshed on every container start. Current ones include
 - **A helper only your repo uses** stays in your repo, prefixed with your
   repo's subject (`network_inventory.py`, `energy_paperless.py`) so it can
   never clash.
+
+-----
+
+### One library, one repo
+
+- Files that belong to an item stay with it: an ebook beside its audiobook is
+  the audiobook repo's.
+- A collection with its own storage gets its own repo, even when the file types
+  are the same: publications (manuals, ebooks, brochures, comics, magazines)
+  kept apart from the audiobooks are not the audiobook repo's.
+- Neither scans the other's folder. A page that needs both reads what the other
+  repo saved (ss_finance_management reads Banking's and Investments' data).
 
 -----
 

@@ -1,6 +1,6 @@
 # SCRIPTING-SCRIPT.md — Scripts and Their Output
 
-Version: 3.2.0
+Version: 3.3.0
 Last updated: 2026-12-24
 
 Part of the Script-Server scripting conventions. Start with
@@ -667,17 +667,61 @@ the whole page from a list of areas: copy it under your repo's prefix).
    both as tabs. An Overview that has them is due the change, not wrong.)
 7. **Count things the way the reports do.** Import the report's own check or
    its limits, so the Overview never says 3 where the report says 4.
-8. **The preload is the page itself** when it is quick (a second or two,
-   read-only, no network calls). Otherwise one line, e.g. `3 to do · newest
-   data 2 days old`.
-9. **Optional, a "process new data" step** (a parameter, default on): file
-   and import whatever is waiting before drawing the page, with streamed
-   progress (a spinner, then ✓ or ✗ per step, see Output Formats) and a
-   "Just processed" summary.
+8. **It draws itself as the page opens** (the runner half:
+   `SCRIPTING-RUNNER.md`, "The Overview is always its own preload"), so it is
+   read-only, makes no network calls and takes a second or two. Draw it from
+   what is saved (the catalogue, the last run's results), not by walking a
+   library: a cold disk can take a minute. If a fuller look is worth having,
+   leave it out with `--preload`, do it on Execute, and say so in the step
+   (`Press Execute to look for photos added since`).
+9. **Work belongs to a tool, not the page.** Where the same script also files
+   and imports what is waiting (a mode, off by default, run by its own
+   runner), stream the progress (a spinner, then ✓ or ✗ per step, see Output
+   Formats), then draw the page with a "Just processed" summary.
 
 The tabs are the page's own HTML/JS; Script-Server has no tab feature for
 output. Never block: a missing source is a next step, not a failed run.
 The page must also make sense before anything has been run.
+
+-----
+
+## Pages that draw themselves on opening
+
+For an Overview or a report that runs as its own preload:
+
+- **Exit 0 when there is nothing to show yet.** It runs before the first scan
+  or import. Print a page that says so and links to the runner to start with.
+  A non-zero exit shows "The banner script failed".
+- **Open on data an older version saved.** After an update the page runs
+  before the next scan does. Check that a new column, table or file is there
+  before using it, and offer "scan again" as a `Next` step.
+- **Write nothing**, not even as a side effect: a helper that "brings things up
+  to date first" is a write. A cache is fine. Test it by comparing every file
+  in the data folder before and after (ss_banking_management's
+  `tools/page_open_check.py` does this for every runner).
+
+-----
+
+## Media libraries: the same Overview, and what a scan records
+
+For films, TV, music, photos, audiobooks and publications (from
+ss_audiobook_file_management, 2026-12-24).
+
+- **The same areas in the same order**, in the subject's own words: the items
+  and who made them (films; books and authors; albums and artists), the files
+  (do they open, how good are they), the details (metadata), the app that
+  serves them, extra copies. Leave out what doesn't apply.
+- **A second form of the same item is its own area.** An audiobook with an
+  ebook beside it gets an `Ebooks` tab, a figure in the scale and a column in
+  the "found so far" table. Say how items split (listen and read, listen only,
+  read only). Having one form is a choice: mark it `Next` and say it is fine if
+  intended, never `Needs attention`.
+- **Record every file type the scan uses to find an item.** If a `.mobi` makes a
+  folder a book, list the `.mobi`. Keep one list of types, matching the app that
+  serves the library.
+- **Check each file is what its name says** during the scan: not empty, and its
+  first bytes fit its type (`ebook_problem()` in `audiobook_scan.py`). Say in
+  the guide that this doesn't find damage further in.
 
 -----
 

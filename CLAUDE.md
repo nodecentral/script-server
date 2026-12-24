@@ -197,8 +197,9 @@ since punctuation sorts before letters, but shows the prefix.
 SCRIPTING-SCRIPT.md):
 **required for every repo's category** since 2026-11-22 (the user's
 call; it was "recommended, not required" after Health's). One
-`html_iframe` runner, `<Category> Overview`, in group `Overview`, its own
-banner. Since SCRIPTING.md 3.4.0 (2026-12-24, the user's design, from
+`html_iframe` runner, `<Category> Overview`, in group `Overview`, always its
+own preload and with no form (since 3.5.0; work it used to do on Execute is
+its own runner). Since SCRIPTING.md 3.4.0 (2026-12-24, the user's design, from
 Banking Overview) it sets the scene: a `Summary` tab (goal, scale, a tile
 per area, what to do next, what has been found so far), then a tab per
 area; each step marked `Done` / `Next` / `Needs attention` / `Not

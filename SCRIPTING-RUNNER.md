@@ -1,6 +1,6 @@
 # SCRIPTING-RUNNER.md — Runners and Their Forms
 
-Version: 3.2.0
+Version: 3.3.0
 Last updated: 2026-12-24
 
 Part of the Script-Server scripting conventions. Start with
@@ -90,8 +90,9 @@ still has the older Status / What the data tells us / Help tabs.
 
 One runner, group `Overview` (and nothing else in that group, so it is
 the category's first entry), named `<Category> Overview`,
-`output_format: html_iframe`, with a preload banner (Preload Scripts
-below) and a visual guide for the whole category (next). What the page
+`output_format: html_iframe`, drawn as the page opens (**The Overview is
+always its own preload**, below) and with a visual guide for the whole
+category (next). What the page
 itself shows (the Summary, a tab per area, the steps and their states) is
 script output: `SCRIPTING-SCRIPT.md`, "What an Overview page
 shows".
@@ -119,6 +120,16 @@ set out to achieve together, not one script:
   statements"), under Getting started or its group's tab.
 - **"Glossary"** last.
 
+**An illustrated guide is worth considering for every category.** A row of
+simple drawings, one per step with a title and a line of text (*Connect →
+Scan → Look → File*), tells a newcomer more than a box diagram. Use it for
+the flow picture, or beside it, and add one where a step is hard to picture
+(how thousands of attachments come down to a few). Worked example:
+ss_email_management, `scripts/help/email_overview/pictures.html`, small SVG
+drawings screenshotted to `flow.png` and `documents.png`. **The guide is the
+only place for this:** a user guide or help page that is a runner of its own
+belongs in the Guide instead, and the runner is retired.
+
 Draw the pictures as png, jpg, gif or webp (the only types served), in
 `scripts/help/<category>_overview/`, e.g. an HTML or SVG drawing
 screenshotted to png, and keep the drawing's source next to it so the
@@ -126,12 +137,31 @@ next change can redraw it rather than patch pixels. Keep text out of
 the picture that the tab already says, and update the picture when a
 group or runner is added, moved or retired.
 
-If the Overview's checks are quick (a few seconds, no network calls)
-and it has no fields besides the optional "process new data" switch, its preload can run the
-Overview itself with processing off, instead of the one-line banner, so
-the whole page shows on opening with no Execute (see "Which scripts get
-a preload" under Preload Scripts). Execute then only processes new data
-and redraws. A preload must never file or import anything.
+**The Overview is always its own preload** (the user's rule, 2026-12-24).
+It is a page to read, not a form to fill in, so nobody should press
+Execute to see it:
+
+```json
+"preload_script": {
+  "script": "python3 /app/scripts/<category>_overview.py --preload",
+  "output_format": "html_iframe"
+}
+```
+
+- **No fields.** A troubleshooting one (`debug`) or a rare setting is
+  allowed, in a collapsed `Advanced` section, never `required`, with a
+  default that suits the page opening. Set `"fold_on_execute": false` then.
+- **It only looks.** Importing, sorting an inbox or updating a catalogue is
+  its own runner in `Tools · <area>`. It can run the same script as a mode
+  (Matched Pair Rule), with a `constant` field: `banking_overview.json`
+  looks, `banking_overview_inbox.json` (`Process Banking Inbox`) has
+  `Process new data` fixed at `true`. The script's own default is to look.
+- **Moving work out of an Overview people schedule:** the old schedule keeps
+  running, and quietly stops importing (a removed field is only logged). Say
+  in the changelog and to the user that the new runner needs the schedule.
+- `--preload` is for what must differ on opening, such as leaving out a slow
+  look through a library; leave it off when nothing does. What the script
+  does with it: `SCRIPTING-SCRIPT.md`, "What an Overview page shows".
 
 ### Groups that check and fix: `Tools · <area>`
 
@@ -667,6 +697,10 @@ Action field" above.
 - Import from Gitea copies `scripts/help/` like every other file under
   `scripts/`.
 - Bump the runner's `_version` when you change the guide.
+- Several runners can share one guide (the category's) when they don't need
+  their own: point each one's `help` at it.
+- Pictures help here too: see "An illustrated guide" under What an Overview
+  runner should contain.
 
 ### Writing a dynamic form
 
@@ -877,6 +911,9 @@ opens; the form and Execute stay for a different choice or a refresh.
 - Use the script's own `output_format`, so the banner and an Execute
   result look the same, and leave `collapsed` off: the banner is the
   result.
+- It must exit 0 even when there is nothing to show yet, or the page says
+  "The banner script failed" (`SCRIPTING-SCRIPT.md`, "Pages that draw
+  themselves on opening").
 - Catch its own errors and print a readable line (`Can't read
   /app/media/music: share not mounted?`) instead of a traceback.
 
@@ -920,6 +957,9 @@ in `SCRIPTING-SCRIPT.md`, Secrets. On the runner side only:
 - A category without a `<Category> Overview` as its first entry (alone in
   group `Overview`), or an Overview without a visual guide (`help`) for
   the category's runners and groups
+- An Overview that is a form: fields to fill in, a one-line banner instead of
+  the page, or work done on Execute (give that its own runner)
+- A user guide as a runner of its own: use the Guide button (`help`)
 - A key script with no preload, or a read-only script with few or no
   fields that makes the user press Execute to see its result (run it as
   its own preload)
