@@ -1,7 +1,7 @@
 # SCRIPTING-SCRIPT.md — Scripts and Their Output
 
-Version: 3.1.0
-Last updated: 2026-12-21
+Version: 3.2.0
+Last updated: 2026-12-24
 
 Part of the Script-Server scripting conventions. Start with
 `SCRIPTING.md`, "Scope first": if the task stays in the script half, this
@@ -607,57 +607,77 @@ iOS/iPadOS avoid relying on copy-paste from rendered HTML output — use
 Every repo's category starts with a `<Category> Overview` runner; how that
 runner is set up (its group, name, banner and guide) is in
 `SCRIPTING-RUNNER.md`, "What an Overview runner should contain". This is
-what its page shows. It answers, in order: **what is set up and what
-isn't**, **what to do next**, and **what the data says**. Worked example:
-Script Server's own `scripts/script_server_overview.py`, with
-`scripts/shared/script_server_status.py` working out the tiles (one
-function per tile, each step a state, title, detail and link; read it for
-how to check folders, secrets, backups, run history and a result another
-tool saved).
+what its page shows. **It sets the scene: what this part of life needs, how
+far it has got, and what has been found so far** (the user's design,
+2026-12-24, from ss_banking_management's Banking Overview). It never goes
+into detail. That is what the three layers are for:
 
-1. **Preload banner:** one line, e.g. `3 to do · newest data 2 days old`.
-   Read-only, under a second, no network calls: it runs every time
-   someone opens the script.
-2. **Tab 1, Status: one tile per area** of the category (e.g. Finance:
-   Accounts, Statements, Prices, Budgets). Each tile lists that area's
-   steps, each marked with one of five states:
+| Layer | Answers |
+|---|---|
+| **Overview** | What is needed, what is done, what has been found, what next |
+| **Reports** | The detail behind each figure |
+| **`Tools · <area>`** | The runners that get each area to its goal |
+
+Worked examples: ss_banking_management (`banking_overview.py`, the
+original), and ss_audiobook_file_management for a media library
+(`audiobook_overview.py`; `shared/audiobook_html.py`'s `overview()` draws
+the whole page from a list of areas: copy it under your repo's prefix).
+
+1. **The first tab is `Summary`:**
+   - **the goal**, one or two sentences: what this category is for and what
+     finished looks like;
+   - **the scale** in four to six figures (books, authors, hours; accounts,
+     transactions);
+   - **a tile per area**: its headline figure, how many of its steps are
+     done, its state, and the next step with a link. Tapping a tile opens
+     its tab;
+   - **what to do next**: every step that needs attention, then every next
+     step, about six at most. Each line says the problem (`5 folders it
+     doesn't know`), not the goal it misses;
+   - **what has been found so far**, one short table of the things
+     themselves (banks, authors, providers).
+2. **Then one tab per area**, in the order they are worked through, named for
+   the subject (`Savings`, `Books & authors`), not for the tool. Each has its
+   steps, a chart or short table at most, and links to its reports and
+   tools. A list of every item belongs in a report.
+3. **Each step is a goal** ("Every file can be read") in one of five states:
 
    | State | Means |
    |---|---|
    | `Done` | set up and current |
    | `Next` | the next step to take, and it can be taken now |
    | `Needs attention` | was working, now isn't: stale data, a missing folder or secret, a failed last run |
-   | `Not possible yet` | waiting on an earlier step (say which) |
-   | `Later` | planned, not built yet |
+   | `Not possible yet` | waiting on something that doesn't exist (say what) |
+   | `Later` | waiting on an earlier step, or optional |
 
    What a step checks: each folder the area uses (create it if missing
    and allowed; if it can't be created, say why, e.g. not mounted, see
    Storage), each secret (presence only, through `get_secret()`, never the
    value), each package, each data source's freshness and its coverage by
    month, so gaps show.
-3. **Every gap links to the runner that fixes it** (`target="_top"`, see
+4. **Every gap links to the runner that fixes it** (`target="_top"`, see
    "Linking to another runner from an `html_iframe` page" under Output
    Formats), or says plainly that the fix isn't built yet. Never a gap
    with no way forward.
-4. **Next actions:** the `Next` and `Needs attention` steps from every
-   tile in one short ordered list at the top of Tab 1, each with its
-   link.
-5. **Tab 2, What the data tells us:** the category's key figures and
-   trends, worked out from the same sources.
-6. **Help tab:** the category's groups and what each is for, which runner
-   to use when ("new statement arrived → Import statements"), and a
-   glossary of the category's own terms. Keep it short and point to the
-   Guide button; it is the fallback on a server older than 3.3.0, which
-   has no guide.
-7. **Optional, a "process new data" step** (a parameter, default on): file
+5. **Other tabs only when needed:** an `Inbox` while files wait for a
+   decision; `Setup` where there is a lot to connect.
+6. **No Help tab, and no "What the data tells us" tab.** Which runner to use
+   when, what each figure means and the glossary are in the guide, which
+   slides out from the Guide (?) button. (Until 3.2.0 this section asked for
+   both as tabs. An Overview that has them is due the change, not wrong.)
+7. **Count things the way the reports do.** Import the report's own check or
+   its limits, so the Overview never says 3 where the report says 4.
+8. **The preload is the page itself** when it is quick (a second or two,
+   read-only, no network calls). Otherwise one line, e.g. `3 to do · newest
+   data 2 days old`.
+9. **Optional, a "process new data" step** (a parameter, default on): file
    and import whatever is waiting before drawing the page, with streamed
    progress (a spinner, then ✓ or ✗ per step, see Output Formats) and a
    "Just processed" summary.
-8. **Optional, an extra tab only while files need a decision** (e.g. an
-   Inbox): what each file contains and what to do with it.
 
 The tabs are the page's own HTML/JS; Script-Server has no tab feature for
-output. Never block: a missing source is a Next action, not a failed run.
+output. Never block: a missing source is a next step, not a failed run.
+The page must also make sense before anything has been run.
 
 -----
 

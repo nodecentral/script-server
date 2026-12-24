@@ -197,12 +197,15 @@ since punctuation sorts before letters, but shows the prefix.
 SCRIPTING-SCRIPT.md):
 **required for every repo's category** since 2026-11-22 (the user's
 call; it was "recommended, not required" after Health's). One
-`html_iframe` runner, `<Category> Overview`, in group `Overview`: a
-one-line preload banner; a Status tab with one tile per area, each step
-marked `Done` / `Next` / `Needs attention` / `Not possible yet` /
-`Later`, every gap linked (`target="_top"`) to the runner that fixes it
-or saying the fix isn't built yet, and Next actions on top; a "What the
-data tells us" tab; a Help tab (groups, what to run when, glossary).
+`html_iframe` runner, `<Category> Overview`, in group `Overview`, its own
+banner. Since SCRIPTING.md 3.4.0 (2026-12-24, the user's design, from
+Banking Overview) it sets the scene: a `Summary` tab (goal, scale, a tile
+per area, what to do next, what has been found so far), then a tab per
+area; each step marked `Done` / `Next` / `Needs attention` / `Not
+possible yet` / `Later`, every gap linked (`target="_top"`) to the runner
+that fixes it or saying the fix isn't built yet. No "What the data tells
+us" or Help tab: the guide explains the figures and has the glossary.
+Script Server's own Overview still has the older tabs.
 Read-only views of a category's data go in a `Reports` group, each one
 its own banner, apart from the runners that change something (the user's
 call, 2026-12-21, from ss_energy_management). A preview stays with the
@@ -216,8 +219,7 @@ tiles. Since SCRIPTING.md 2.33.0 (2026-12-14, the user's call): the
 Overview is alone in its group, so it is the category's first entry, and
 it carries a visual guide (`help`, the 3.3.0 Guide) to what the
 category's runners achieve together: the goal and a flow picture, getting
-started, one tab per group, glossary. The Help tab stays as the short
-fallback for servers older than 3.3.0, which have no Guide button. Learned from ss_health_management's Health Overview (2026-11-15:
+started, one tab per group, what the figures mean, glossary. Learned from ss_health_management's Health Overview (2026-11-15:
 its readiness tab caught an unmounted data folder, an unimported export
 and unfiled files on first use) and ss_finance_management's
 `docs/PRESENTATION.md`, which Photos had never seen because it lived

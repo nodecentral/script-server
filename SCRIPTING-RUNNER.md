@@ -1,7 +1,7 @@
 # SCRIPTING-RUNNER.md — Runners and Their Forms
 
-Version: 3.1.0
-Last updated: 2026-12-21
+Version: 3.2.0
+Last updated: 2026-12-24
 
 Part of the Script-Server scripting conventions. Start with
 `SCRIPTING.md`, "Scope first": if the task stays in the runner half, this
@@ -62,18 +62,20 @@ Every runner should say where it belongs:
 
 **Required for every repo's category** (strongly recommended core
 requirement, the user's call, 2026-11-22): if your repo adds scripts to a
-category, it ships that category's Overview. It answers, in order: **what
-is set up and what isn't**, **what to do next**, and **what the data
-says**. Proven in ss_health_management (Health Overview, 2026-11-15),
+category, it ships that category's Overview. It sets the scene: **what is
+needed**, **how far it has got**, and **what has been found so far**, with
+a tab per area; the detail is in `Reports`. Proven in ss_health_management (Health Overview, 2026-11-15),
 whose first live run caught a data folder that wasn't mounted, an export
 left unimported and files nobody had filed, and worked out in
 ss_finance_management's Finance Overview. Reference: health's
 `scripts/health_overview.py`, `preload/health_overview.py` and
 `shared/health_status.py`.
 
-**The worked example to copy is Script Server's own category** (Script
-Server 3.4.0, in `nodecentral/script-server`): it follows every rule in
-this section and in "Which scripts get a preload".
+**For the page's layout, copy ss_audiobook_file_management or
+ss_banking_management** (`SCRIPTING-SCRIPT.md`, "What an Overview page
+shows"). For the checks, tests and guide, Script Server's own category
+(3.4.0, in `nodecentral/script-server`) is a worked example; its page
+still has the older Status / What the data tells us / Help tabs.
 - `scripts/script_server_overview.py` draws the page.
 - `scripts/shared/script_server_status.py` works out the tiles: one
   function per tile, each step a state, title, detail and link. Read it
@@ -83,15 +85,15 @@ this section and in "Which scripts get a preload".
   picture and the HTML it is drawn from.
 - `src/tests/script_server_overview_test.py` checks the layout itself:
   the Overview is alone in its group, every `Tools · <area>` group
-  matches a tile, the Help tab lists every runner, and every key script
-  has a banner. Copy those tests too.
+  matches a tile, every runner is listed, and every key script has a
+  banner. Copy those tests too (check the list against the guide).
 
 One runner, group `Overview` (and nothing else in that group, so it is
 the category's first entry), named `<Category> Overview`,
 `output_format: html_iframe`, with a preload banner (Preload Scripts
 below) and a visual guide for the whole category (next). What the page
-itself shows (the tiles and their states, next actions, the data tab, the
-Help tab) is script output: `SCRIPTING-SCRIPT.md`, "What an Overview page
+itself shows (the Summary, a tab per area, the steps and their states) is
+script output: `SCRIPTING-SCRIPT.md`, "What an Overview page
 shows".
 
 **A visual user guide for the whole category** (Script Server 3.3.0+,
@@ -110,6 +112,11 @@ set out to achieve together, not one script:
   sidebar order: what the group is for, each of its runners in a line
   (what it does, when to run it, whether it changes anything), and a
   screenshot of a typical result where it helps.
+- **"What the figures mean"**: how to read each figure the Overview and the
+  reports show, and what counts towards it. The page shows the figures; the
+  guide explains them.
+- **Which runner to use when** ("a new statement arrived → Import
+  statements"), under Getting started or its group's tab.
 - **"Glossary"** last.
 
 Draw the pictures as png, jpg, gif or webp (the only types served), in

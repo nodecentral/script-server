@@ -1,7 +1,7 @@
 # SCRIPTING.md — Script-Server Scripting Conventions (Core)
 
-Version: 3.3.0
-Last updated: 2026-12-21
+Version: 3.4.0
+Last updated: 2026-12-24
 
 Conventions for any Claude session writing scripts and runners for
 `nodecentral/script-server`: this repo's own, and every Gitea repo
@@ -56,9 +56,9 @@ Sharing** when you find something these files don't cover.
 
 | File | Version | Last changed |
 |---|---|---|
-| `SCRIPTING.md` | 3.3.0 | 2026-12-21 |
-| `SCRIPTING-SCRIPT.md` | 3.1.0 | 2026-12-21 |
-| `SCRIPTING-RUNNER.md` | 3.1.0 | 2026-12-21 |
+| `SCRIPTING.md` | 3.4.0 | 2026-12-24 |
+| `SCRIPTING-SCRIPT.md` | 3.2.0 | 2026-12-24 |
+| `SCRIPTING-RUNNER.md` | 3.2.0 | 2026-12-24 |
 
 Each file's version goes up only when that file changes. A repo records
 the versions it was last checked against in its README; to re-check it,
@@ -68,6 +68,12 @@ reorganised. (Editing these files: bump the file you changed and its row
 here, add a Recent changes line, and keep `CLAUDE.md` in step.)
 
 **Recent changes**
+- **3.4.0 (`SCRIPTING-SCRIPT.md` 3.2.0, `SCRIPTING-RUNNER.md` 3.2.0), the user's Overview design:**
+  an Overview sets the scene, as Banking Overview does: a `Summary` tab
+  (goal, scale, a tile per area, what to do next, what has been found),
+  then a tab per area. Detail goes in `Reports`. The "What the data tells
+  us" and Help tabs are gone; the guide explains the figures and has the
+  glossary.
 - **3.3.0 (`SCRIPTING.md`), from ss_finance_management's stale copies:**
   runner `name`s must be unique across every repo, not only file names;
   a split or renamed repo deletes the files it handed over in the same
